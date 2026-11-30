@@ -2,7 +2,8 @@ import { describe, it } from "mocha";
 import { expect } from "chai";
 import * as net from "net";
 import * as http from "http";
-import { checkGateway, checkProvider, coverageBlocks, fallbackCoverage, GatewayCert, gatewayCertProblem, GatewayState, inSubnet, nextState, pickForBox, pickHealthy, routesForGateways, toGatewayCert } from "../services/GatewayHealth.js";
+import { checkGateway, checkProvider, coverageBlocks, fallbackCoverage, GatewayCert, gatewayCertProblem, GatewayState, inSubnet, newlyHeld, nextState, pickForBox, pickHealthy, routesForGateways, toGatewayCert } from "../services/GatewayHealth.js";
+import { mergeFallbackLabels } from "../services/DnsZones.js";
 import { evaluate } from "../services/DnsHealth.js";
 import type { PeerCertificate } from "tls";
 import { gatewayCertName } from "../services/CertificateAuthority.js";
@@ -176,6 +177,40 @@ describe("Gateway health", () => {
       expect(cov.total).to.equal(2);
       expect(cov.covered).to.equal(1);
       expect(cov.missing).to.deep.equal(["alice"]);
+    });
+
+    it("gives a pending user the same grace, counted from when it became pending", () => {
+      const live = mergeFallbackLabels(
+        [{ label: "wisera" }],
+        [{ label: "newbie", since: Date.parse("2026-11-05T11:55:00Z") }, { label: "Old", since: Date.parse("2026-11-05T10:00:00Z") }],
+      );
+      expect(live.map((l) => l.label)).to.deep.equal(["newbie", "old", "wisera"]);
+      expect(live[0]).to.deep.equal({ label: "newbie", liveSince: "2026-11-05T11:55:00.000Z", pending: true });
+      const cov = fallbackCoverage({ wisera: far }, live, grace, now);
+      expect(cov.total).to.equal(2);
+      expect(cov.missing).to.deep.equal(["old"]);
+    });
+
+    it("lists a live user once, as live, even while still marked pending", () => {
+      const live = mergeFallbackLabels(
+        [{ label: "alice", liveSince: "2026-11-05T11:58:00Z" }],
+        [{ label: "alice", since: Date.parse("2026-11-05T11:55:00Z") }],
+      );
+      expect(live).to.deep.equal([{ label: "alice", liveSince: "2026-11-05T11:58:00Z" }]);
+    });
+
+    it("times each fresh label once per gateway (time to cover)", () => {
+      const seen = new Set<string>();
+      const live = [
+        { label: "newbie", liveSince: "2026-11-05T11:57:30Z", pending: true as const },
+        { label: "old", liveSince: "2026-11-01T00:00:00Z" },
+        { label: "wisera" },
+      ];
+      const held = { newbie: far, old: far, wisera: far };
+      expect(newlyHeld("192.0.2.1", held, live, now, seen)).to.deep.equal([{ label: "newbie", seconds: 150, pending: true }]);
+      expect(newlyHeld("192.0.2.1", held, live, now, seen)).to.deep.equal([]);
+      expect(newlyHeld("192.0.2.2", held, live, now, seen)).to.have.length(1);
+      expect(newlyHeld("192.0.2.3", {}, live, now, seen)).to.deep.equal([]);
     });
 
     it("does not count a certificate about to expire", () => {

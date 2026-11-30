@@ -482,13 +482,16 @@ function dormantAnswer(): DnsAnswer {
 
 /**
  * A dormant zone (the parent does not delegate it to us): NS and the gateways, no probe,
- * no TXT, no CAA. Nobody asks it until the NS record appears, and then the gateway is a
- * working answer until the backend sees the delegation.
+ * no CAA. Nobody asks it until the NS record appears, and then the gateway is a
+ * working answer until the backend sees the delegation. No TXT either, except for a
+ * pending user (below): our own apex already delegates the zone, so the gateways' DNS-01
+ * for its fallback *.<user>.<zone> can be answered before the live check confirms it.
  */
 async function runWriteDormant(label: string, dryRun: boolean): Promise<UserSyncResult> {
   const zone = userZoneName(label);
   const ans = dormantAnswer();
-  const { created, changed } = await applyUserZone(zone, desiredUserRRsets(zone, ans, getDnsNsHosts()), dryRun);
+  const acmeTxt = (await pendingSince(label)) !== null ? await getAcmeTxt(label) : [];
+  const { created, changed } = await applyUserZone(zone, desiredUserRRsets(zone, ans, getDnsNsHosts(), acmeTxt), dryRun);
   if (!dryRun && created) console.log(`[dns] ${label}: dormant zone ${zone} created`);
   if (!dryRun) await getRedisClient().setex(zoneMarkKey(label), ZONE_MARK_TTL_SECONDS, "1").catch(() => undefined);
   return { zone, created, changed, answer: ans };
@@ -586,6 +589,7 @@ export function dropUserZone(label: string): Promise<boolean> {
     const zone = userZoneName(label);
     const redis = getRedisClient();
     await redis.del(zoneMarkKey(label), liveKey(label), liveMissKey(label)).catch(() => undefined);
+    await clearPending(label).catch(() => undefined);
     if (!(await pdns.getZone(zone))) return false;
     await pdns.deleteZone(zone);
     // the catalog loses the member: make the secondaries re-transfer it and drop the zone
@@ -647,17 +651,90 @@ async function getScope(force = false): Promise<Map<string, ScopeUser>> {
   return scope;
 }
 
+// --- pending: a new zone our own apex delegates, before the live check sees it -------
+//
+// A new box's dot names need each gateway's fallback *.<user>.<zone> from the first
+// request (trello #1076). Waiting for "live" (public resolvers see the delegation) costs
+// minutes, and the fallback order minutes more. When the apex zone is ours
+// (isApexZoneEnabled), the delegation is ours too: the apex lists every user zone's NS as
+// soon as the zone exists. So a zone created for a new domain (assignment or first
+// registration) is "pending" from then on: listed to the gateways, its challenge TXT
+// accepted and published in the dormant zone. It ends when the user turns live, the zone
+// is dropped, or after PENDING_MAX_MS (no box ever came: the gateways keep the
+// certificates they ordered until they expire).
+
+/** Redis sorted set: label → when it became pending (ms). */
+const PENDING_KEY = "dns:pending";
+export const PENDING_MAX_MS = 24 * 3600 * 1000;
+
+/** Mark a new user zone pending (only when the apex zone is ours). */
+export async function markPending(label: string, now = Date.now()): Promise<boolean> {
+  if (!isApexZoneEnabled()) return false;
+  await getRedisClient().zadd(PENDING_KEY, "NX", now, label.toLowerCase());
+  console.log(`[dns] ${label}: pending (zone delegated by our apex, fallback certificates ordered now)`);
+  return true;
+}
+
+export async function clearPending(label: string): Promise<void> {
+  await getRedisClient().zrem(PENDING_KEY, label.toLowerCase());
+}
+
+/** When the label became pending (ms), null when it is not (or no longer) pending. */
+export async function pendingSince(label: string, now = Date.now()): Promise<number | null> {
+  if (!isApexZoneEnabled()) return null;
+  const score = await getRedisClient().zscore(PENDING_KEY, label.toLowerCase());
+  if (score === null) return null;
+  const since = Number(score);
+  return now - since < PENDING_MAX_MS ? since : null;
+}
+
+/** The pending labels with the time each became pending; expired entries are pruned. */
+export async function pendingLabels(now = Date.now()): Promise<{ label: string; since: number }[]> {
+  if (!isApexZoneEnabled()) return [];
+  const redis = getRedisClient();
+  await redis.zremrangebyscore(PENDING_KEY, "-inf", `(${now - PENDING_MAX_MS}`);
+  const raw = await redis.zrange(PENDING_KEY, 0, -1, "WITHSCORES");
+  const out: { label: string; since: number }[] = [];
+  for (let i = 0; i < raw.length; i += 2) out.push({ label: raw[i], since: Number(raw[i + 1]) });
+  return out;
+}
+
 /**
- * The live users' labels, for the gateways' fallback certificates (GET
- * /gateway/fallback-labels and the coverage check): only live zones, since dormant ones
- * publish no challenge TXT and their dot names are asked by nobody. `liveSince` is absent
- * for zones that went live before it was recorded. Empty when user zones are off.
+ * True when the gateways may hold a fallback *.<label>.<zone> for this user, and so the
+ * user's challenge TXT is accepted from them: live, or pending.
  */
-export async function liveLabels(): Promise<{ label: string; liveSince?: string }[]> {
+export async function isFallbackEligible(data: NSLRouterData | null | undefined): Promise<boolean> {
+  if (!data?.domainName || !isUserZonesEnabled()) return false;
+  return isInScope(data) || (await pendingSince(data.domainName)) !== null;
+}
+
+/**
+ * Pure: the fallback labels from the live users and the pending ones. A pending label
+ * carries `pending: true` and the time it became pending as `liveSince` (the coverage
+ * grace counts from there); a live user's entry wins over its pending one.
+ */
+export function mergeFallbackLabels(
+  live: { label: string; liveSince?: string }[], pending: { label: string; since: number }[],
+): { label: string; liveSince?: string; pending?: true }[] {
+  const out = new Map<string, { label: string; liveSince?: string; pending?: true }>();
+  for (const p of pending) {
+    out.set(p.label.toLowerCase(), { label: p.label.toLowerCase(), liveSince: new Date(p.since).toISOString(), pending: true });
+  }
+  for (const l of live) out.set(l.label.toLowerCase(), { ...l, label: l.label.toLowerCase() });
+  return [...out.values()].sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * The labels the gateways hold a fallback certificate for (GET /gateway/fallback-labels
+ * and the coverage check): live users and pending ones (above). Dormant zones are left
+ * out otherwise: they publish no challenge TXT. `liveSince` is absent for zones that went
+ * live before it was recorded. Empty when user zones are off.
+ */
+export async function liveLabels(): Promise<{ label: string; liveSince?: string; pending?: true }[]> {
   if (!isUserZonesEnabled()) return [];
-  return (await liveUsers())
-    .map((u) => ({ label: u.label.toLowerCase(), ...(u.dns?.liveSince ? { liveSince: u.dns.liveSince } : {}) }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+  const live = (await liveUsers())
+    .map((u) => ({ label: u.label.toLowerCase(), ...(u.dns?.liveSince ? { liveSince: u.dns.liveSince } : {}) }));
+  return mergeFallbackLabels(live, await pendingLabels());
 }
 
 /** True when the user is live: the parent zone delegates its names to our nameservers. */
@@ -886,15 +963,19 @@ export async function refreshLive(uid: string, data: NSLRouterData, force = fals
  * gateway holds a fallback certificate for until the user is live. The apex SOA caches
  * the negative answer for 30 s, hence the first retry after a minute.
  */
-export const NEW_ZONE_LIVE_CHECKS_MS = [60_000, 180_000];
+export const NEW_ZONE_LIVE_CHECKS_MS = [60_000, 180_000, 600_000];
 
 /**
  * A user zone was just created: publish its NS in the apex now rather than at the next
- * reconciler pass, then re-check the delegation on NEW_ZONE_LIVE_CHECKS_MS until it is
- * live (fire and forget; a backend restart falls back to the normal refresh).
+ * reconciler pass, mark it pending (the gateways order its fallback right away), then
+ * re-check the delegation on NEW_ZONE_LIVE_CHECKS_MS until it is live (fire and forget;
+ * a backend restart falls back to the normal refresh).
  */
 async function onNewUserZone(uid: string, data: NSLRouterData): Promise<void> {
-  if (isApexZoneEnabled()) await syncApexLogged();
+  if (isApexZoneEnabled()) {
+    await syncApexLogged();
+    if (!data.dns?.live) await markPending(data.domainName);
+  }
   void (async () => {
     for (const delay of NEW_ZONE_LIVE_CHECKS_MS) {
       await new Promise((resolve) => setTimeout(resolve, delay).unref());
@@ -907,8 +988,23 @@ async function onNewUserZone(uid: string, data: NSLRouterData): Promise<void> {
   })();
 }
 
+/**
+ * A domain was just assigned (POST /domain: a signup or a rename): create its zone now,
+ * not at the box's first registration, so the gateways' fallback certificates are ordered
+ * while the box is still being set up. Never throws.
+ */
+export async function onDomainAssigned(uid: string, data: NSLRouterData | null): Promise<void> {
+  if (!isUserZonesEnabled() || !data?.domainName) return;
+  try {
+    if (await ensureUserZone(data.domainName)) await onNewUserZone(uid, data);
+  } catch (e) {
+    console.error(`[dns] ${data.domainName}: zone on assignment failed: ${(e as Error).message ?? e}`);
+  }
+}
+
 async function setLive(uid: string, data: NSLRouterData, live: boolean): Promise<void> {
   const liveSince = new Date().toISOString();
+  if (live) await clearPending(data.domainName).catch(() => undefined);
   await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(uid).update(
     live
       // `delegated` is the flag of the manual flow this replaces: dropped on the way

@@ -1,6 +1,6 @@
 import {NSL_ROUTER_COLLECTION, NSLRouterData} from "../DataBaseDTO/DataBaseNSLRouter.js";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
-import { dropUserZone, isUserZonesEnabled } from "./DnsZones.js";
+import { dropUserZone, isUserZonesEnabled, onDomainAssigned } from "./DnsZones.js";
 import { forgetDomain, readDomainCache, writeDomainCache } from "./DomainCache.js";
 
 //https://www.nic.ad.jp/timeline/en/20th/appendix1.html#:~:text=Format%20of%20a%20domain%20name,a%20maximum%20of%20253%20characters.
@@ -205,6 +205,13 @@ export async function updateUserDomain(
   }
   // the new name may be cached as unknown, the old one as this user's
   await forgetDomain(domainName, previous);
+  // the user's zone now, not at the box's first registration: the gateways order its
+  // fallback certificates while the box is being set up (fire and forget)
+  if (domainName && isUserZonesEnabled()) {
+    userDocRef.get()
+      .then((doc) => onDomainAssigned(userId, (doc.data() as NSLRouterData | undefined) ?? null))
+      .catch((e) => console.error(`[dns] ${domainName}: zone on assignment failed: ${e.message ?? e}`));
+  }
 }
 
 /** Drop the zone of a label that is gone (fire and forget: never fails the caller). */

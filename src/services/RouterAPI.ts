@@ -12,7 +12,7 @@ import {logDomainAssigned} from "./DomainLogger.js";
 import {runCleanup} from "./DomainCleanup.js";
 import {probeCandidates, checkRateLimit, PROBE_LIMITS} from "./Probe.js";
 import {recordUsage, isReportableDate, isValidAppName, MAX_USAGE_EVENTS_PER_REQUEST} from "./Usage.js";
-import {noteRoutes, onRegistration, isUserZonesEnabled, viewUser, isInScope, resyncUser, setForce, setCaaAccounts, isAcmeAccountUri, MAX_CAA_ACCOUNTS, isApexZoneEnabled, syncApex, liveLabels} from "./DnsZones.js";
+import {noteRoutes, onRegistration, isUserZonesEnabled, viewUser, isInScope, resyncUser, setForce, setCaaAccounts, isAcmeAccountUri, MAX_CAA_ACCOUNTS, isApexZoneEnabled, syncApex, liveLabels, isFallbackEligible} from "./DnsZones.js";
 import {hopName, acceptsProxyProtocol, setProxyProtocol} from "./HopNames.js";
 import {getDnsHealth, httpStatusFor} from "./DnsHealth.js";
 import {NSLRouterData} from "../DataBaseDTO/DataBaseNSLRouter.js";
@@ -55,6 +55,10 @@ async function dnsSummary(uid: string, data: NSLRouterData, routes: Route[] | nu
     hostForce: data.dns?.hostForce ?? {},
     answer: view.answer.kind,
     reason: view.answer.reason,
+    // the addresses the user's names answer right now (its gateways, or the box; every
+    // configured gateway while the zone is dormant or pending): what a handover check
+    // (install.sh, the orchestrator) must find serving a trusted certificate
+    answerIps: data.dns?.live ? view.answer.ips : getDnsGatewayIps(),
     certNotAfter: view.probe?.cert === "trusted" ? view.probe.notAfter ?? null : null,
   };
 }
@@ -1229,8 +1233,8 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
    * - `_acme-challenge.<zone>.`: a gateway's own *.<zone> order (phase-1.1-gateway-tls.md
    *   §6.1), with GATEWAY_CERT_TOKEN (or the service key). Written to the apex zone,
    *   which must be ours (DNS_STATIC_ZONE_FILE); several gateways' values coexist.
-   * - `_acme-challenge.<label>.<zone>.` of a live user, with GATEWAY_CERT_TOKEN (a
-   *   gateway's fallback *.<user>.<zone>, counted per gateway) or the service key. Live only:
+   * - `_acme-challenge.<label>.<zone>.` of a live or pending user (DnsZones), with GATEWAY_CERT_TOKEN (a
+   *   gateway's fallback *.<user>.<zone>, counted per gateway) or the service key. Live or pending only:
    *   the gateway needs certs only for names our nameservers really serve.
    */
   const httpreq = (action: 'present' | 'cleanup') => async (req: Request, res: express.Response) => {
@@ -1261,7 +1265,7 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
         return res.status(400).json({ error: "value must be a 43-character DNS-01 challenge value." });
       }
       const found = await getDomain(label);
-      if (!found || !isInScope(found.domain) || !isUserZonesEnabled()) {
+      if (!found || !(await isFallbackEligible(found.domain))) {
         return res.status(403).json({ error: `${label} is not delegated to our nameservers.` });
       }
       // a gateway's fallback *.<label>.<zone> (phase-1.1-gateway-tls.md §6): counted per
@@ -1284,9 +1288,11 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
 
   /**
    * GET /gateway/fallback-labels
-   * The live users a gateway holds a fallback *.<label>.<zone> for (phase-1.1-gateway-tls.md
-   * §6): {labels: [{label, liveSince?}]}. Gateway credential (GATEWAY_CERT_TOKEN, Bearer or
-   * Basic password) or the service key. Dormant zones are left out: they publish no
+   * The users a gateway holds a fallback *.<label>.<zone> for (phase-1.1-gateway-tls.md
+   * §6): {labels: [{label, liveSince?, pending?}]}: live users, and pending ones (a zone
+   * just created for a new domain, `liveSince` = when it became pending; DnsZones) so the
+   * certificate is ready before the box. Gateway credential (GATEWAY_CERT_TOKEN, Bearer or
+   * Basic password) or the service key. Other dormant zones are left out: they publish no
    * challenge TXT and their dot names are asked by nobody.
    */
   router.get('/gateway/fallback-labels', authenticateAcmeHttpreq, async (req, res) => {

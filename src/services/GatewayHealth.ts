@@ -53,11 +53,13 @@ const COVERAGE_EVERY = 4;
 const FALLBACK_MIN_MS = 24 * 3600 * 1000;
 const COVERAGE_PATH = "/.well-known/mesh-gateway/fallback";
 
-/** A live user zone, as GET /gateway/fallback-labels lists it. */
+/** A live (or pending) user zone, as GET /gateway/fallback-labels lists it. */
 export interface LiveLabel {
   label: string;
-  /** ISO time the zone went live; absent = before it was recorded (counted as old) */
+  /** ISO time the zone went live (pending: became pending); absent = before it was recorded (counted as old) */
   liveSince?: string;
+  /** a zone just created for a new domain, not live yet (DnsZones pending) */
+  pending?: true;
 }
 
 /** How much of the live users a gateway holds a fallback certificate for. */
@@ -417,7 +419,46 @@ async function refreshCoverage(ips: string[], live: LiveLabel[]): Promise<void> 
         + (coverage.error ? `unknown (${coverage.error})` : `${coverage.covered}/${coverage.total}`
           + (coverage.missing.length ? `, missing ${coverage.missing.join(",")}` : "")));
     }
+    if (held) noteNewlyHeld(ip, held, live, now, !was);
   }));
+}
+
+/** "<ip> <label>" pairs already seen held (time-to-cover is logged once per pair). */
+const seenHeld = new Set<string>();
+/** Only labels this recent are timed: older ones are renewals, not new users. */
+const TIME_TO_COVER_WINDOW_MS = 24 * 3600 * 1000;
+
+/**
+ * Pure: the fresh labels (live or pending for less than a day) `held` has and `seen` did
+ * not, with the seconds since each became pending or live. Adds them to `seen`.
+ */
+export function newlyHeld(
+  ip: string, held: Record<string, string>, live: LiveLabel[], now: Date, seen: Set<string>,
+): { label: string; seconds: number; pending: boolean }[] {
+  const out: { label: string; seconds: number; pending: boolean }[] = [];
+  for (const l of live) {
+    const label = l.label.toLowerCase();
+    if (!l.liveSince || !held[label]) continue;
+    const age = now.getTime() - new Date(l.liveSince).getTime();
+    if (age < 0 || age > TIME_TO_COVER_WINDOW_MS) continue;
+    const key = `${ip} ${label}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ label, seconds: Math.round(age / 1000), pending: !!l.pending });
+  }
+  return out;
+}
+
+/**
+ * The measure of trello #1076: how long after a new domain's zone (pending) or its live
+ * flag each gateway first serves the user's fallback certificate (to the minute: the list
+ * is read once a minute). The first read after a start only seeds: those were held before.
+ */
+function noteNewlyHeld(ip: string, held: Record<string, string>, live: LiveLabel[], now: Date, seedOnly: boolean): void {
+  for (const n of newlyHeld(ip, held, live, now, seenHeld)) {
+    if (seedOnly) continue;
+    console.log(`[gateways] gateway ${ip} holds the fallback *.${n.label} ${n.seconds}s after it became ${n.pending ? "pending" : "live"}`);
+  }
 }
 
 let timer: NodeJS.Timeout | null = null;
