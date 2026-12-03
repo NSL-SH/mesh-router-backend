@@ -111,6 +111,15 @@ function checkRateLimit(userid: string): boolean {
 }
 
 /**
+ * The recipient as it may appear in a log: its domain only. The recipient is a third party, so
+ * the full address (and the subject) stays out of the logs (GDPR data minimisation).
+ */
+function recipientDomain(to: string): string {
+  const at = to.lastIndexOf("@");
+  return at >= 0 ? to.slice(at + 1).toLowerCase() : "?";
+}
+
+/**
  * Enforced sender: <app>.<user-domain>@<server-domain>, e.g. vaultwarden.john@nsl.sh.
  * domainName comes from the verified identity; the caller cannot influence it.
  */
@@ -137,7 +146,7 @@ export async function sendUserEmail(
   const apiKey = getSendgridApiKey();
 
   if (!apiKey) {
-    console.log(`[EMAIL SKIPPED] SENDGRID_API_KEY not set. from=${from} to=${req.to} subject="${req.subject}"`);
+    console.log(`[EMAIL SKIPPED] SENDGRID_API_KEY not set. from=${from} to=@${recipientDomain(req.to)}`);
     return { from, skipped: true };
   }
 
@@ -179,6 +188,6 @@ export async function sendUserEmail(
     throw new EmailError(502, `SendGrid rejected the email (status ${resp.status}): ${detail}`);
   }
 
-  console.log(`Email sent from ${from} to ${req.to}`);
+  console.log(`[EMAIL] sent: from=${from} to=@${recipientDomain(req.to)}`);
   return { from, skipped: false };
 }

@@ -207,6 +207,11 @@ export function routeRecipients(recipients: string[], aliases: Record<string, st
   return { targets, unknown };
 }
 
+/** Recipient domains only ("@a,@b"): logs never carry a full recipient address. */
+function domainsOf(addrs: string[]): string {
+  return [...new Set(addrs.map((a) => `@${a.slice(a.lastIndexOf("@") + 1).toLowerCase()}`))].join(",");
+}
+
 /** Sender domain only: logs never carry the full sender, the subject or the body. */
 function senderDomain(parsed: ParsedMail): string {
   return firstAddress(parsed.from)?.address?.split("@")[1]?.toLowerCase() || "?";
@@ -236,7 +241,7 @@ export async function handleInbound(fields: InboundFields, cfg: InboundConfig, d
     users.set(user.uid, entry);
   }
   if (nobody.length > 0) {
-    console.log(`[MAIL IN] dropped, no such address or forwarding off: to=${nobody.join(",")}`);
+    console.log(`[MAIL IN] dropped, no such address or forwarding off: to=${domainsOf(nobody)}`);
   }
   for (const user of users.values()) {
     targets.set(user.target, [...(targets.get(user.target) || []), ...user.addrs]);
@@ -261,7 +266,7 @@ export async function handleInbound(fields: InboundFields, cfg: InboundConfig, d
   const parsed = await parseRaw(fields.email);
   const from = senderDomain(parsed);
   const size = Buffer.byteLength(fields.email);
-  const to = [...targets.values()].flat().join(",");
+  const to = domainsOf([...targets.values()].flat());
 
   if (!isNaN(score) && score >= cfg.spamDrop) {
     console.log(`[MAIL IN] spam: from=@${from} to=${to} score=${score} size=${size}`);
@@ -277,7 +282,7 @@ export async function handleInbound(fields: InboundFields, cfg: InboundConfig, d
     if (await deps.allowForward(user.uid, cfg.forwardPerDay)) {
       continue;
     }
-    console.warn(`[MAIL IN] dropped, over ${cfg.forwardPerDay} forwards today: to=${user.addrs.join(",")}`);
+    console.warn(`[MAIL IN] dropped, over ${cfg.forwardPerDay} forwards today: to=${domainsOf(user.addrs)}`);
     const rest = (targets.get(user.target) || []).filter((addr) => !user.addrs.includes(addr));
     if (rest.length > 0) {
       targets.set(user.target, rest);
@@ -312,7 +317,7 @@ async function forwardOne(
   parsed: ParsedMail, raw: string, recipients: string[], target: string, zone: string, deps: InboundDeps,
   log: { from: string; size: number; score: number },
 ): Promise<InboundOutcome> {
-  const to = recipients.join(",");
+  const to = domainsOf(recipients);
   const key = messageKey(parsed, raw, target);
   if (!(await deps.claim(key))) {
     console.log(`[MAIL IN] duplicate: from=@${log.from} to=${to}`);
