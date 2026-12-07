@@ -420,7 +420,7 @@ export function getGuardQuorum(): number {
 }
 
 /** Every public list Guard.ts knows, in the order they are served. */
-export const GUARD_PUBLIC_LIST_NAMES = ["spamhaus-drop", "dshield", "feodo", "blocklist-de"];
+export const GUARD_PUBLIC_LIST_NAMES = ["spamhaus-drop", "dshield", "blocklist-de"];
 
 /**
  * The public lists merged into the fleet list (GUARD_PUBLIC_LISTS, comma-separated names

@@ -27,7 +27,7 @@ import { getActiveUserIds, getRoutes } from "./Routes.js";
  *     history, and only its alerts from unmodified-Hub scenarios (crowdsecurity/*): an
  *     owner has root on their box, so no single owner can ever ban anyone fleet-wide.
  *   - GET /guard/v1/list: the fleet bans plus the public lists fetched here hourly
- *     (Spamhaus DROP, DShield, abuse.ch Feodo, blocklist.de), as one Ed25519-signed
+ *     (Spamhaus DROP, DShield, blocklist.de), as one Ed25519-signed
  *     document. The box pins the key the first time and imports the list into its
  *     CrowdSec under its own origins, after its own allowlists (SSO logins, the owner's).
  *
@@ -468,11 +468,6 @@ export const PUBLIC_LIST_SOURCES: Record<string, PublicListSource> = {
     urls: ["https://feeds.dshield.org/block.txt"],
     parse: parseDshield,
     attribution: "DShield.org (SANS Internet Storm Center)",
-  },
-  feodo: {
-    urls: ["https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt"],
-    parse: parsePlainList,
-    attribution: "abuse.ch Feodo Tracker",
   },
   "blocklist-de": {
     urls: ["https://lists.blocklist.de/lists/all.txt"],

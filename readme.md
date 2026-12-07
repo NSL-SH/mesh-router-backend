@@ -39,7 +39,7 @@ what its own CrowdSec banned and imports the list into it.
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | POST | `/guard/v1/reports/:userid/:sig` | Ed25519 Signature | `{alerts: [{ip, scenario, at}]}`, at most 500, 30 requests an hour. An address reported by boxes of `GUARD_QUORUM` (3) distinct owners within 24 h gets a fleet ban: 24 h, doubling on each new quorum, capped at 7 days, lapsing once reports stop. Only `crowdsecurity/*` scenarios count, and only from boxes with `GUARD_TRUST_DAYS` (30) of history. Gateways, tunnel providers, the control plane, active boxes' IPs and private ranges are never banned |
-| GET | `/guard/v1/list/:userid/:sig` | Ed25519 Signature | `{key, sig, payload}`: the fleet bans plus the public lists (Spamhaus DROP, DShield, abuse.ch Feodo, blocklist.de, fetched hourly), `payload` signed with Ed25519 (base64). The box pins `key` the first time |
+| GET | `/guard/v1/list/:userid/:sig` | Ed25519 Signature | `{key, sig, payload}`: the fleet bans plus the public lists (Spamhaus DROP, DShield, blocklist.de, fetched hourly), `payload` signed with Ed25519 (base64). The box pins `key` the first time |
 
 Ops: `mesh-cli guard status|fleet|lift <addr>|refresh`.
 
@@ -169,7 +169,7 @@ pnpm install
 | `CLEANUP_CRON_SCHEDULE` | No | Cron schedule for cleanup job (default: `0 3 * * *` - 3 AM daily) |
 | `GUARD_QUORUM` | No | Distinct owners whose boxes must report an address within 24 h for a fleet ban (default: 3, minimum 2) |
 | `GUARD_TRUST_DAYS` | No | Days of history (first report or list fetch) before a box's reports count (default: 30) |
-| `GUARD_PUBLIC_LISTS` | No | Public lists merged into the fleet list, comma-separated from `spamhaus-drop,dshield,feodo,blocklist-de`, or `none` (default: all) |
+| `GUARD_PUBLIC_LISTS` | No | Public lists merged into the fleet list, comma-separated from `spamhaus-drop,dshield,blocklist-de`, or `none` (default: all) |
 | `GUARD_SIGNING_KEY` | No | base64 Ed25519 secret key (64 bytes) the list is signed with. Default: generated once and kept in Redis (`guard:signing-key`); boxes pin the public key, so keep it |
 
 **Service Account** (required):
