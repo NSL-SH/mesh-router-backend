@@ -450,7 +450,7 @@ export function newlyHeld(
 }
 
 /**
- * The measure of trello #1076: how long after a new domain's zone (pending) or its live
+ * The handover measure: how long after a new domain's zone (pending) or its live
  * flag each gateway first serves the user's fallback certificate (to the minute: the list
  * is read once a minute). The first read after a start only seeds: those were held before.
  */

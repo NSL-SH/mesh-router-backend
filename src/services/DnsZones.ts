@@ -654,7 +654,7 @@ async function getScope(force = false): Promise<Map<string, ScopeUser>> {
 // --- pending: a new zone our own apex delegates, before the live check sees it -------
 //
 // A new box's dot names need each gateway's fallback *.<user>.<zone> from the first
-// request (trello #1076). Waiting for "live" (public resolvers see the delegation) costs
+// request. Waiting for "live" (public resolvers see the delegation) costs
 // minutes, and the fallback order minutes more. When the apex zone is ours
 // (isApexZoneEnabled), the delegation is ours too: the apex lists every user zone's NS as
 // soon as the zone exists. So a zone created for a new domain (assignment or first
