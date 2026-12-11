@@ -17,6 +17,7 @@ import { main as resetLink } from "../scripts/reset-link.js";
 import { main as dns } from "../scripts/dns.js";
 import { main as backfillOwnerUid } from "../scripts/backfill-owner-uid.js";
 import { main as guard } from "../scripts/guard.js";
+import { main as storeDiff } from "../scripts/store-diff.js";
 
 type Command = {
   name: string;
@@ -59,6 +60,11 @@ const COMMANDS: Command[] = [
     name: "guard",
     description: "Fleet ban list: status|fleet|lift <addr>|refresh [--json].",
     run: guard,
+  },
+  {
+    name: "store-diff",
+    description: "Compare Firestore nsl-router with its MongoDB mirror; --repair makes MongoDB match. [--json]. Needs MONGO_URL.",
+    run: storeDiff,
   },
 ];
 

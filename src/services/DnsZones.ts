@@ -3,6 +3,7 @@ import { promises as dnsp } from "dns";
 import { promises as fsp } from "fs";
 import { getRedisClient } from "../redis/redisClient.js";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { findDnsLive } from "../store/NslRouterStore.js";
 import {
   getDnsAllowGraceSeconds,
   getDnsCatalogZone,
@@ -633,10 +634,8 @@ async function scopeMark(): Promise<number> {
 /** Live users: the only ones probed and synced by the full pass. One indexed query. */
 async function loadScope(): Promise<Map<string, ScopeUser>> {
   const out = new Map<string, ScopeUser>();
-  const snap = await getFirestore().collection(NSL_ROUTER_COLLECTION).where("dns.live", "==", true).get();
-  for (const doc of snap.docs) {
-    const data = doc.data() as NSLRouterData;
-    if (data.domainName) out.set(doc.id, { uid: doc.id, label: data.domainName, dns: data.dns });
+  for (const { id, data } of await findDnsLive()) {
+    if (data.domainName) out.set(id, { uid: id, label: data.domainName, dns: data.dns });
   }
   return out;
 }

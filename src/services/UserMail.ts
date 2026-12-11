@@ -4,6 +4,7 @@ import { NSL_ROUTER_COLLECTION, NSLRouterData, NSLRouterMail } from "../DataBase
 import { getSendgridApiKey } from "../configuration/config.js";
 import { getRedisClient } from "../redis/redisClient.js";
 import { getDomain } from "./Domain.js";
+import { findByMailConfirmHash } from "../store/NslRouterStore.js";
 
 /**
  * Per-user mail forwarding, phase 1 of doc/USER_MAIL.md: mail to `<user>@<zone>` (also
@@ -142,15 +143,13 @@ export async function confirmForward(token: string): Promise<{ address: string; 
   if (!/^[0-9a-f]{48}$/.test(token)) {
     return undefined;
   }
-  const snap = await getFirestore().collection(NSL_ROUTER_COLLECTION)
-    .where("mail.confirmHash", "==", hashToken(token)).limit(1).get();
-  const doc = snap.docs[0];
-  const data = doc?.data() as NSLRouterData | undefined;
+  const found = await findByMailConfirmHash(hashToken(token));
+  const data = found?.data;
   const mail = data?.mail;
-  if (!doc || !mail?.target || !mail.confirmExpires || Date.parse(mail.confirmExpires) < Date.now()) {
+  if (!found || !mail?.target || !mail.confirmExpires || Date.parse(mail.confirmExpires) < Date.now()) {
     return undefined;
   }
-  await doc.ref.update({
+  await userDoc(found.id).update({
     "mail.state": "active",
     "mail.confirmHash": FieldValue.delete(),
     "mail.confirmExpires": FieldValue.delete(),

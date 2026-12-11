@@ -50,6 +50,16 @@ docker compose exec mesh-router-backend pnpm test
 |----------|-------|
 | `POST /usage/:userid/:sig` | Signed report recorded + idempotent, yesterday filed under yesterday, older/malformed dates 400, missing apps 400, bad signature 401, unknown user 404, malformed app names dropped, body uid ignored |
 
+### Store mirror (`store-mirror.spec.ts`)
+
+Firestore ↔ MongoDB conversions (no services), then the `STORE_READ=mongo` read side against a
+throwaway MongoDB (skipped without `MONGO_URL`):
+
+```bash
+docker run -d --name store-mongo -p 127.0.0.1:27018:27017 mongo:8.0
+pnpm build && MONGO_URL=mongodb://127.0.0.1:27018 MONGO_DB=store-test npx mocha --exit dist/tests/store-mirror.spec.js
+```
+
 ### Guard (`guard.spec.ts`)
 
 Address/range parsing and the public-list parsers (no Redis), then the quorum, escalation,

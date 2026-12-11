@@ -2,6 +2,7 @@ import {NSL_ROUTER_COLLECTION, NSLRouterData} from "../DataBaseDTO/DataBaseNSLRo
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { dropUserZone, isUserZonesEnabled, onDomainAssigned } from "./DnsZones.js";
 import { forgetDomain, readDomainCache, writeDomainCache } from "./DomainCache.js";
+import { findAll, findByDomainName, findById } from "../store/NslRouterStore.js";
 
 //https://www.nic.ad.jp/timeline/en/20th/appendix1.html#:~:text=Format%20of%20a%20domain%20name,a%20maximum%20of%20253%20characters.
 
@@ -51,17 +52,8 @@ export async function getDomain(domain: string): Promise<{ uid: string, domain: 
     throw new Error(validation.message);
   }
 
-  const nslRouterCollection = getFirestore().collection(NSL_ROUTER_COLLECTION);
-  const querySnapshot = await nslRouterCollection.where('domainName', '==', domain).get();
-
-  if (querySnapshot.empty) {
-    return null;
-  } else {
-    return {
-      uid: querySnapshot.docs[0].id,
-      domain: querySnapshot.docs[0].data() as NSLRouterData
-    };
-  }
+  const found = await findByDomainName(domain);
+  return found ? { uid: found.id, domain: found.data } : null;
 }
 
 /**
@@ -134,8 +126,7 @@ export async function getUserDomain(userId: string): Promise<NSLRouterData | nul
     throw new Error("User ID is required.");
   }
 
-  const userDoc = await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(userId).get();
-  return userDoc.exists ? userDoc.data() as NSLRouterData : null;
+  return findById(userId);
 }
 
 /**
@@ -281,13 +272,9 @@ export async function clearDomainAssignment(userId: string): Promise<void> {
  * @returns Array of user documents with their IDs
  */
 export async function getAllUserDomains(): Promise<Array<{ userId: string; data: NSLRouterData }>> {
-  const snapshot = await getFirestore().collection(NSL_ROUTER_COLLECTION).get();
-  return snapshot.docs
-    .filter(doc => doc.data().domainName) // Only return docs with a domain
-    .map(doc => ({
-      userId: doc.id,
-      data: doc.data() as NSLRouterData,
-    }));
+  return (await findAll())
+    .filter(doc => doc.data.domainName) // Only return docs with a domain
+    .map(doc => ({ userId: doc.id, data: doc.data }));
 }
 
 /**

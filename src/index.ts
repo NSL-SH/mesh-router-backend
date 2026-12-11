@@ -10,6 +10,7 @@ import {getCleanupCronSchedule} from "./configuration/config.js";
 import {startDnsReconciler} from "./services/DnsZones.js";
 import {startDnsHealthWatch} from "./services/DnsHealth.js";
 import {startGuardLists} from "./services/Guard.js";
+import {startStoreMirror} from "./store/FirestoreMirror.js";
 
 import 'dotenv/config';
 
@@ -42,6 +43,8 @@ expressApp.listen(port, async () => {
     startDnsHealthWatch();
     // public IP lists merged into the boxes' fleet ban list (Guard.ts)
     startGuardLists();
+    // MongoDB copy of nsl-router (off unless MONGO_URL is set); Firestore stays the source of truth
+    startStoreMirror();
 
     console.log('Listening on ' + port);
 });

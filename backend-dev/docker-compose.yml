@@ -29,12 +29,16 @@ services:
       # Redis connection for routes storage
       - REDIS_URL=redis://redis:6379
       - SERVER_DOMAIN=${SERVER_DOMAIN:-test.example.com}
+      # MongoDB mirror of nsl-router (src/store/), local container; unset MONGO_URL to run without it
+      - MONGO_URL=${MONGO_URL:-mongodb://mongo:27017}
+      - MONGO_DB=${MONGO_DB:-mesh-router-dev}
     env_file:
       - path: .env
         required: false
     restart: unless-stopped
     depends_on:
       - redis
+      - mongo
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8192/available/healthcheck"]
       interval: 30s
@@ -47,6 +51,13 @@ services:
     container_name: mesh-router-redis
     ports:
       - "6379:6379"
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:8.0
+    container_name: mesh-router-mongo
+    ports:
+      - "127.0.0.1:27017:27017"
     restart: unless-stopped
 
 volumes:

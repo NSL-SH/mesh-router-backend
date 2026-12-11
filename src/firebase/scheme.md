@@ -24,6 +24,13 @@ Domain registration data.
 - `lastupdate`: string - Last update timestamp
 - `updatedby`: string - Last updater user ID
 
+## MongoDB mirror (src/store/)
+
+With `MONGO_URL` set, `nsl-router` is copied to MongoDB (`MONGO_DB`, collection `nsl-router`) by a
+Firestore listener: `_id` = the Firestore document id, same fields, Timestamps as Dates, plus
+`_mirroredAt`. Firestore stays the source of truth; `STORE_READ=mongo` reads the copy (testing).
+`mesh-cli store-diff [--repair]` compares the two.
+
 ## Redis Keys
 
 ### routes:{userId}
