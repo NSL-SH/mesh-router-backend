@@ -11,6 +11,7 @@ shamefullyHoist: true
 # unchanged. `pnpm approve-builds` maintains this map.
 allowBuilds:
   '@firebase/util': true
+  esbuild: true
   protobufjs: true
 
 # firebase-admin declares @google-cloud/storage as an optional dependency, and

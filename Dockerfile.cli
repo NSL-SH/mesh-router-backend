@@ -1,0 +1,23 @@
+# nsl — the owner CLI (src/nsl/), image ghcr.io/nsl-sh/nsl-cli.
+#
+# One esbuild bundle on node slim: none of the backend's server dependencies (firebase,
+# redis, mongodb…) are in it. The owner key is read from stdin / the terminal and never
+# written: run it with --rm.
+#
+#   docker run --rm -it ghcr.io/nsl-sh/nsl-cli keygen
+FROM node:24 AS build
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN npm install -g corepack@latest && corepack enable
+WORKDIR /app
+COPY package.json pnpm-lock.yaml .npmrc pnpm-workspace.yaml /app/
+RUN corepack install
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+COPY . /app
+RUN pnpm run build:cli
+
+FROM node:24-slim
+# no secrets on disk, no shell history: a non-root user with a read-only bundle
+COPY --from=build /app/dist-cli/nsl.cjs /usr/local/lib/nsl.cjs
+USER node
+ENTRYPOINT ["node", "/usr/local/lib/nsl.cjs"]

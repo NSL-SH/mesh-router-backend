@@ -30,3 +30,4 @@ config/**.json
 config/ca-cert.pem
 config/ca-key.pem
 .pnpm-store/**
+dist-cli/
