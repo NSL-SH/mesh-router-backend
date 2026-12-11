@@ -22,6 +22,7 @@ import {MAX_INBOUND_BYTES, tokenMatches, readInboundForm, handleInbound, inbound
 import {UserMailError, forwardView, setForward, clearForward, confirmForward, suppressionReason, confirmPage} from "./UserMail.js";
 import {recordReport, getSignedList, touchBox, takeReportSlot, MAX_GUARD_ALERTS_PER_REPORT} from "./Guard.js";
 import { getAuth } from "firebase-admin/auth";
+import {ownerRoutes} from "./OwnerAPI.js";
 
 /**
  * Logs authentication failures with relevant context for security monitoring.
@@ -1522,6 +1523,9 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
       return res.status(500).json({ error: "List unavailable." });
     }
   });
+
+  // admin actions signed by the owner private key (OwnerAPI.ts)
+  ownerRoutes(router);
 
   expressApp.use('/', router);
 }

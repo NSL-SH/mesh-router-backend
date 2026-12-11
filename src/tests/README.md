@@ -50,6 +50,16 @@ docker compose exec mesh-router-backend pnpm test
 |----------|-------|
 | `POST /usage/:userid/:sig` | Signed report recorded + idempotent, yesterday filed under yesterday, older/malformed dates 400, missing apps 400, bad signature 401, unknown user 404, malformed app names dropped, body uid ignored |
 
+### Owner API (`owner-api.spec.ts`)
+
+| Endpoint | Tests |
+|----------|-------|
+| `POST /owner/v1/claim` | Claim under the key-derived id, PROVIDER_STR works on it, replay 409, same key + name no-op, taken name 409, wrong key 401, other server 400, stale ts 401, PROVIDER_STR refused |
+| `POST /owner/v1/rotate` | Old PROVIDER_STR stops verifying and the new one works, new key must co-sign, dashboard (legacy) owners can rotate |
+| `POST /owner/v1/release` | Name freed, wrong key 401 |
+
+Needs Redis and the Firebase test project, like `api.spec.ts`.
+
 ### Store mirror (`store-mirror.spec.ts`)
 
 Firestore ↔ MongoDB conversions (no services), then the `STORE_READ=mongo` read side against a
