@@ -14,13 +14,15 @@ import { toMongo } from "./convert.js";
  *   MongoDB document whose id is not in it is deleted (it was deleted while we were down).
  * - Then each change: added/modified = replace the whole document (removed fields go
  *   too), removed = delete.
- * - Changes are applied one at a time, in order. A failure is logged and never reaches a
- *   request; the listener restarts with a backoff after an error, which resyncs in full.
+ * - Changes are applied one at a time, in order, and never touch a request. Any failure
+ *   (MongoDB unreachable at start, a change not written, the listener dropped) restarts
+ *   the listener with a backoff, and its first snapshot resyncs everything.
  *
  * Off unless MONGO_URL is set.
  */
 
 let unsubscribe: (() => void) | null = null;
+let current: object | null = null;
 let queue: Promise<void> = Promise.resolve();
 let restartDelayMs = 5_000;
 const MAX_RESTART_DELAY_MS = 5 * 60_000;
@@ -59,27 +61,49 @@ async function applyChanges(snap: QuerySnapshot): Promise<void> {
   }
 }
 
+/** Drop the listener and start a new one later: its first snapshot is a full resync. */
+function restartLater(reason: string): void {
+  console.error(`[StoreMirror] ${reason} - full resync in ${restartDelayMs / 1000}s`);
+  unsubscribe?.();
+  unsubscribe = null;
+  setTimeout(listen, restartDelayMs);
+  restartDelayMs = Math.min(restartDelayMs * 2, MAX_RESTART_DELAY_MS);
+}
+
 function listen(): void {
+  if (unsubscribe) return;
   let first = true;
+  let synced = false;
+  const generation = {}; // changes of a dropped listener must not run after its restart
+  current = generation;
   unsubscribe = getFirestore().collection(NSL_ROUTER_COLLECTION).onSnapshot(
     (snap) => {
       const initial = first;
       first = false;
       enqueue(async () => {
+        if (current !== generation) return;
         if (initial) {
-          await applyInitial(snap);
+          try {
+            await applyInitial(snap);
+          } catch (e) {
+            // MongoDB unreachable at start: without a full sync the copy would stay
+            // incomplete, so start over instead of applying the changes that follow
+            restartLater(`full sync failed (${e instanceof Error ? e.message : e})`);
+            return;
+          }
+          synced = true;
           restartDelayMs = 5_000;
-        } else {
-          await applyChanges(snap);
+        } else if (synced) {
+          try {
+            await applyChanges(snap);
+          } catch (e) {
+            // a change lost means drift: resync rather than carry on
+            restartLater(`change not written (${e instanceof Error ? e.message : e})`);
+          }
         }
       });
     },
-    (err) => {
-      console.error("[StoreMirror] Firestore listener stopped:", err.message, `- restarting in ${restartDelayMs / 1000}s`);
-      unsubscribe = null;
-      setTimeout(listen, restartDelayMs);
-      restartDelayMs = Math.min(restartDelayMs * 2, MAX_RESTART_DELAY_MS);
-    },
+    (err) => restartLater(`Firestore listener stopped (${err.message})`),
   );
 }
 
@@ -97,6 +121,7 @@ export function startStoreMirror(): void {
 export function stopStoreMirror(): void {
   unsubscribe?.();
   unsubscribe = null;
+  current = null;
 }
 
 /** Resolves once every change received so far is written (tests). */
