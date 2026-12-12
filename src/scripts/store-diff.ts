@@ -10,6 +10,9 @@
  * `--repair` makes MongoDB match: copies missing/different, deletes extra. Read-only
  * otherwise. Exit code 1 when a difference is left (none found, or repaired = 0).
  * Needs MONGO_URL. Reads the whole collection once on each side.
+ *
+ * With STORE=mongo MongoDB is the source of truth: the diff still reports (what the
+ * Firestore side last had), but --repair is refused, it would undo MongoDB's writes.
  */
 import { getFirestore } from "firebase-admin/firestore";
 import { initializeFb } from "../firebase/firebaseIntegration.js";
@@ -17,12 +20,18 @@ import { NSL_ROUTER_COLLECTION } from "../DataBaseDTO/DataBaseNSLRouter.js";
 import { hasFlag } from "../cli/format.js";
 import { closeMongo, isMongoConfigured, nslRouterCollection } from "../store/mongo.js";
 import { canonical, toMongo } from "../store/convert.js";
+import { storeIsMongo } from "../store/NslRouterStore.js";
 
 export async function main(argv: string[]): Promise<void> {
   const repair = hasFlag(argv, "repair");
   const json = hasFlag(argv, "json");
   if (!isMongoConfigured()) {
     console.error("store-diff: MONGO_URL is not set");
+    process.exitCode = 1;
+    return;
+  }
+  if (repair && storeIsMongo()) {
+    console.error("store-diff: STORE=mongo, MongoDB is the source of truth: --repair would overwrite it with Firestore");
     process.exitCode = 1;
     return;
   }

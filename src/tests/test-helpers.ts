@@ -1,6 +1,6 @@
 import { generateKeyPair, sign } from "../library/KeyLib.js";
-import { getFirestore } from "firebase-admin/firestore";
-import { NSL_ROUTER_COLLECTION, NSLRouterData } from "../DataBaseDTO/DataBaseNSLRouter.js";
+import { NSLRouterData } from "../DataBaseDTO/DataBaseNSLRouter.js";
+import { findAll, findById, removeDoc, setMerge } from "../store/NslRouterStore.js";
 import { getRedisClient } from "../redis/redisClient.js";
 import { deleteRoutes, getRoutes, getRoutesTTL, Route } from "../services/Routes.js";
 import { forgetDomain } from "../services/DomainCache.js";
@@ -33,7 +33,8 @@ export async function createTestUser(userId: string): Promise<{ publicKey: strin
     publicKey: keyPair.pub,
   };
 
-  await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(userId).set(userData);
+  await removeDoc(userId); // a plain set: nothing left over from an earlier document
+  await setMerge(userId, userData);
   await forgetDomain(userId); // written past the backend: /resolve/v2 must not keep an older lookup
 
   return {
@@ -53,7 +54,7 @@ export async function signMessage(privateKey: string, message: string): Promise<
  * Delete a test user from Firebase
  */
 export async function deleteTestUser(userId: string): Promise<void> {
-  await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(userId).delete();
+  await removeDoc(userId);
   await forgetDomain(userId);
 }
 
@@ -61,24 +62,10 @@ export async function deleteTestUser(userId: string): Promise<void> {
  * Clean up all test users (those with TEST_USER_PREFIX)
  */
 export async function cleanupAllTestUsers(): Promise<void> {
-  const snapshot = await getFirestore()
-    .collection(NSL_ROUTER_COLLECTION)
-    .where("domainName", ">=", "")
-    .get();
-
-  const batch = getFirestore().batch();
-  let count = 0;
-
-  snapshot.docs.forEach((doc) => {
-    if (doc.id.startsWith(TEST_USER_PREFIX)) {
-      batch.delete(doc.ref);
-      count++;
-    }
-  });
-
-  if (count > 0) {
-    await batch.commit();
-    console.log(`[Test Cleanup] Deleted ${count} test users`);
+  const ids = (await findAll()).map((d) => d.id).filter((id) => id.startsWith(TEST_USER_PREFIX));
+  for (const id of ids) await removeDoc(id);
+  if (ids.length > 0) {
+    console.log(`[Test Cleanup] Deleted ${ids.length} test users`);
   }
 }
 
@@ -86,8 +73,7 @@ export async function cleanupAllTestUsers(): Promise<void> {
  * Get test user data from Firebase
  */
 export async function getTestUserData(userId: string): Promise<NSLRouterData | null> {
-  const doc = await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(userId).get();
-  return doc.exists ? (doc.data() as NSLRouterData) : null;
+  return findById(userId);
 }
 
 /**

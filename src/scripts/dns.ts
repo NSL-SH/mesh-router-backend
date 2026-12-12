@@ -20,10 +20,10 @@
  * cutoff, our own apex zone after it). Nothing here switches a user on or off.
  */
 import { promises as dnsp } from "dns";
-import { getFirestore } from "firebase-admin/firestore";
 import { ACME_TXT_LIFETIME_MS, acmeRateState, listAcmeTxt } from "../services/AcmeDns.js";
 import { initializeFb } from "../firebase/firebaseIntegration.js";
-import { NSL_ROUTER_COLLECTION, NSLRouterData } from "../DataBaseDTO/DataBaseNSLRouter.js";
+import { NSLRouterData } from "../DataBaseDTO/DataBaseNSLRouter.js";
+import { findById } from "../store/NslRouterStore.js";
 import { getAllUserDomains, getDomain } from "../services/Domain.js";
 import {
   allowZoneName,
@@ -85,8 +85,7 @@ async function findUser(label: string | undefined): Promise<{ uid: string; data:
 }
 
 async function reload(uid: string): Promise<NSLRouterData> {
-  const doc = await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(uid).get();
-  return doc.data() as NSLRouterData;
+  return (await findById(uid)) as NSLRouterData;
 }
 
 /** SOA serial of `zone` as `server` (an IP) answers it, or an error text. */

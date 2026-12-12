@@ -1,11 +1,14 @@
 import { expect } from "chai";
 import { canonical, fromMongo, toMongo } from "../store/convert.js";
 import { closeMongo, isMongoConfigured, nslRouterCollection } from "../store/mongo.js";
-import { findAll, findByDomainName, findById, findByMailConfirmHash, findDnsLive } from "../store/NslRouterStore.js";
+import {
+  DELETE_FIELD, DomainNameTakenError, findAll, findByDomainName, findById, findByMailConfirmHash, findDnsLive,
+  removeDoc, setMerge, updateFields,
+} from "../store/NslRouterStore.js";
 
 /**
- * The MongoDB mirror's conversions (no services needed) and the STORE_READ=mongo read
- * side (needs a throwaway MongoDB):
+ * The MongoDB mirror's conversions (no services needed) and the STORE=mongo reads and
+ * writes (need a throwaway MongoDB):
  *
  *   docker run -d --name store-mongo -p 127.0.0.1:27018:27017 mongo:8.0
  *   pnpm build && MONGO_URL=mongodb://127.0.0.1:27018 MONGO_DB=store-test npx mocha --exit dist/tests/store-mirror.spec.js
@@ -47,10 +50,13 @@ describe("store: Firestore ↔ MongoDB conversion", () => {
   });
 });
 
-describe("store: STORE_READ=mongo reads", function () {
+describe("store: STORE=mongo reads", function () {
+  let before_store: string | undefined;
   before(async function () {
     if (!isMongoConfigured()) this.skip();
-    process.env.STORE_READ = "mongo";
+    before_store = process.env.STORE;
+    process.env.STORE = "mongo";
+    await closeMongo(); // reconnect: the indexes of STORE=mongo are made on connect
     const col = await nslRouterCollection();
     await col.deleteMany({});
     await col.insertMany([
@@ -61,11 +67,8 @@ describe("store: STORE_READ=mongo reads", function () {
   });
 
   after(async () => {
-    delete process.env.STORE_READ;
-    if (isMongoConfigured()) {
-      await (await nslRouterCollection()).deleteMany({});
-      await closeMongo();
-    }
+    if (before_store === undefined) delete process.env.STORE; else process.env.STORE = before_store;
+    if (isMongoConfigured()) await (await nslRouterCollection()).deleteMany({ _id: { $in: ["u-alice", "u-bob", "u-none"] } });
   });
 
   it("findById", async () => {
@@ -89,5 +92,63 @@ describe("store: STORE_READ=mongo reads", function () {
   it("findByMailConfirmHash", async () => {
     expect((await findByMailConfirmHash("h1"))?.data.domainName).to.equal("bob");
     expect(await findByMailConfirmHash("nope")).to.equal(null);
+  });
+});
+
+describe("store: STORE=mongo writes keep Firestore's semantics", function () {
+  let before_store: string | undefined;
+  const ids = ["w-a", "w-b", "w-missing"];
+  before(async function () {
+    if (!isMongoConfigured()) this.skip();
+    before_store = process.env.STORE;
+    process.env.STORE = "mongo";
+    await closeMongo(); // reconnect: the indexes of STORE=mongo are made on connect
+    await (await nslRouterCollection()).deleteMany({ _id: { $in: ids } });
+  });
+
+  after(async () => {
+    if (isMongoConfigured()) {
+      await (await nslRouterCollection()).deleteMany({ _id: { $in: ids } });
+      await closeMongo();
+    }
+    if (before_store === undefined) delete process.env.STORE; else process.env.STORE = before_store;
+  });
+
+  it("setMerge creates, then merges nested objects field by field", async () => {
+    await setMerge("w-a", { domainName: "wa", dns: { live: true, force: "gateway" } });
+    await setMerge("w-a", { publicKey: "pk", dns: { caaAccounts: ["x"] } });
+    expect(await findById("w-a")).to.deep.equal({
+      domainName: "wa", publicKey: "pk", dns: { live: true, force: "gateway", caaAccounts: ["x"] },
+    });
+  });
+
+  it("updateFields: dotted paths, DELETE_FIELD removes", async () => {
+    await updateFields("w-a", { "dns.force": DELETE_FIELD, "dns.hostForce.immich": "gateway", lastRouteRegistration: "t" });
+    const d = await findById("w-a");
+    expect(d?.dns).to.deep.equal({ live: true, caaAccounts: ["x"], hostForce: { immich: "gateway" } });
+    expect(d?.lastRouteRegistration).to.equal("t");
+  });
+
+  it("updateFields fails on a missing document, like Firestore", async () => {
+    let err: Error | null = null;
+    try { await updateFields("w-missing", { a: 1 }); } catch (e) { err = e as Error; }
+    expect(err).to.be.instanceOf(Error);
+    expect(await findById("w-missing")).to.equal(null);
+  });
+
+  it("a name held by another document is refused (unique index)", async () => {
+    await setMerge("w-b", { publicKey: "pb" });
+    let err: unknown = null;
+    try { await setMerge("w-b", { domainName: "wa" }); } catch (e) { err = e; }
+    expect(err).to.be.instanceOf(DomainNameTakenError);
+    // several documents without a name are fine
+    await updateFields("w-a", { domainName: DELETE_FIELD });
+    expect((await findById("w-a"))?.domainName).to.equal(undefined);
+  });
+
+  it("removeDoc deletes, and is a no-op on a missing id", async () => {
+    await removeDoc("w-a");
+    await removeDoc("w-missing");
+    expect(await findById("w-a")).to.equal(null);
   });
 });

@@ -2,8 +2,7 @@ import { isIPv4, isIPv6 } from "net";
 import { promises as dnsp } from "dns";
 import { promises as fsp } from "fs";
 import { getRedisClient } from "../redis/redisClient.js";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
-import { findDnsLive } from "../store/NslRouterStore.js";
+import { DELETE_FIELD, findById, findDnsLive, updateFields } from "../store/NslRouterStore.js";
 import {
   getDnsAllowGraceSeconds,
   getDnsCatalogZone,
@@ -15,7 +14,7 @@ import {
   getPdnsApiUrl,
   getServerDomain,
 } from "../configuration/config.js";
-import { DnsForce, NSL_ROUTER_COLLECTION, NSLRouterData, NSLRouterDns } from "../DataBaseDTO/DataBaseNSLRouter.js";
+import { DnsForce, NSLRouterData, NSLRouterDns } from "../DataBaseDTO/DataBaseNSLRouter.js";
 import { isLanOrReserved } from "./Probe.js";
 import { Route, getRoutes } from "./Routes.js";
 import { DnsProbeState, getProbeState, probeBox, probeDue, saveProbeState } from "./DnsProbe.js";
@@ -1004,11 +1003,11 @@ export async function onDomainAssigned(uid: string, data: NSLRouterData | null):
 async function setLive(uid: string, data: NSLRouterData, live: boolean): Promise<void> {
   const liveSince = new Date().toISOString();
   if (live) await clearPending(data.domainName).catch(() => undefined);
-  await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(uid).update(
+  await updateFields(uid,
     live
       // `delegated` is the flag of the manual flow this replaces: dropped on the way
-      ? { "dns.live": true, "dns.liveSince": liveSince, "dns.delegated": FieldValue.delete() }
-      : { "dns.live": FieldValue.delete(), "dns.liveSince": FieldValue.delete() }
+      ? { "dns.live": true, "dns.liveSince": liveSince, "dns.delegated": DELETE_FIELD }
+      : { "dns.live": DELETE_FIELD, "dns.liveSince": DELETE_FIELD }
   );
   console.log(`[dns] ${data.domainName}: ${live ? "live (delegated to our nameservers)" : "dormant (no delegation any more)"}`);
   const { live: _was, liveSince: _since, ...rest } = data.dns ?? {};
@@ -1404,14 +1403,13 @@ export async function setForce(
   uid: string, value: DnsForce, host?: string
 ): Promise<{ data: NSLRouterData; result: UserSyncResult | null }> {
   if (host !== undefined && !/^[a-z0-9-]+$/.test(host)) throw new Error(`host must be one label (got '${host}')`);
-  const ref = getFirestore().collection(NSL_ROUTER_COLLECTION).doc(uid);
   const field = host ? `dns.hostForce.${host}` : "dns.force";
-  await ref.update({ [field]: value === "auto" ? FieldValue.delete() : value });
-  let data = (await ref.get()).data() as NSLRouterData;
+  await updateFields(uid, { [field]: value === "auto" ? DELETE_FIELD : value });
+  let data = (await findById(uid)) as NSLRouterData;
   // the last per-host override removed: drop the empty map too
   if (data.dns?.hostForce && Object.keys(data.dns.hostForce).length === 0) {
-    await ref.update({ "dns.hostForce": FieldValue.delete() });
-    data = (await ref.get()).data() as NSLRouterData;
+    await updateFields(uid, { "dns.hostForce": DELETE_FIELD });
+    data = (await findById(uid)) as NSLRouterData;
   }
   // stored either way; written to a zone only where user zones run
   return { data, result: isUserZonesEnabled() ? await resyncUser(uid, data) : null };
@@ -1428,11 +1426,10 @@ export async function setCaaAccounts(
   if (list.length > MAX_CAA_ACCOUNTS || !list.every(isAcmeAccountUri)) {
     throw new Error(`accounts must be at most ${MAX_CAA_ACCOUNTS} Let's Encrypt account URIs`);
   }
-  const ref = getFirestore().collection(NSL_ROUTER_COLLECTION).doc(uid);
-  const before = ((await ref.get()).data() as NSLRouterData | undefined)?.dns?.caaAccounts ?? [];
+  const before = (await findById(uid))?.dns?.caaAccounts ?? [];
   if (before.join(" ") === list.join(" ")) return { changed: false, accounts: list, result: null };
-  await ref.update({ "dns.caaAccounts": list.length ? list : FieldValue.delete() });
-  const data = (await ref.get()).data() as NSLRouterData;
+  await updateFields(uid, { "dns.caaAccounts": list.length ? list : DELETE_FIELD });
+  const data = (await findById(uid)) as NSLRouterData;
   console.log(`[caa] ${data.domainName}: ${list.length ? list.join(" ") : "no account (CAA removed)"}`);
   // stored either way; written to a zone only where user zones run
   return { changed: true, accounts: list, result: isUserZonesEnabled() ? await resyncUser(uid, data) : null };

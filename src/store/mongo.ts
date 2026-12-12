@@ -2,17 +2,15 @@ import { MongoClient, type Collection, type Db } from "mongodb";
 import { NSL_ROUTER_COLLECTION } from "../DataBaseDTO/DataBaseNSLRouter.js";
 
 /**
- * MongoDB, the future home of `nsl-router` (epic: nsl.sh without accounts).
- *
- * For now it only holds a mirror of the Firestore collection (FirestoreMirror.ts),
- * and Firestore stays the source of truth. Off unless MONGO_URL is set: with it unset
- * nothing connects and the backend behaves exactly as before.
+ * MongoDB, home of `nsl-router`. With STORE=mongo it is the source of truth
+ * (NslRouterStore.ts); otherwise it holds a mirror of the Firestore collection
+ * (FirestoreMirror.ts). Off unless MONGO_URL is set: with it unset nothing connects.
  *
  *   MONGO_URL  connection string (mongodb:// or mongodb+srv://), secret
  *   MONGO_DB   database name (default: mesh-router)
  */
 
-/** A mirrored document: the Firestore data under the Firestore document id. */
+/** A stored document: the owner's data under its owner id (the Firestore document id). */
 export interface MongoNslRouterDoc {
   _id: string;
   _mirroredAt?: Date;
@@ -64,13 +62,31 @@ export async function nslRouterCollection(): Promise<Collection<MongoNslRouterDo
 }
 
 /**
- * The indexes the read shapes need (NslRouterStore.ts). `domainName` is not unique
- * yet: while this is a mirror, a duplicate in Firestore must not stop the copy.
- * It becomes unique when MongoDB becomes the source of truth.
+ * The indexes the read shapes need (NslRouterStore.ts). `domainName` is unique only
+ * when MongoDB is the source of truth (STORE=mongo): while it is a mirror, a duplicate
+ * in Firestore must not stop the copy. Unique over documents that hold a name only:
+ * a released owner keeps its document without one.
  */
 async function ensureIndexes(database: Db): Promise<void> {
   const col = database.collection(NSL_ROUTER_COLLECTION);
-  await col.createIndex({ domainName: 1 });
+  // a collection not created yet has no indexes (listing them throws NamespaceNotFound)
+  const existing = await col.indexes().catch(() => [] as { name?: string }[]);
+  if ((process.env.STORE || "").toLowerCase() === "mongo") {
+    if (existing.some((i) => i.name === "domainName_1")) await col.dropIndex("domainName_1");
+    try {
+      await col.createIndex(
+        { domainName: 1 },
+        { name: "domainName_unique", unique: true, partialFilterExpression: { domainName: { $type: "string" } } },
+      );
+    } catch (e) {
+      // a duplicate already stored: keep serving (the availability check still guards
+      // new claims), but say it loudly
+      console.error(`[Mongo] unique domainName index not created: ${e instanceof Error ? e.message : e}`);
+      await col.createIndex({ domainName: 1 });
+    }
+  } else if (!existing.some((i) => i.name === "domainName_unique")) {
+    await col.createIndex({ domainName: 1 });
+  }
   await col.createIndex({ "dns.live": 1 });
   await col.createIndex({ "mail.confirmHash": 1 }, { sparse: true });
 }

@@ -24,12 +24,18 @@ Domain registration data.
 - `lastupdate`: string - Last update timestamp
 - `updatedby`: string - Last updater user ID
 
-## MongoDB mirror (src/store/)
+## MongoDB (src/store/)
 
-With `MONGO_URL` set, `nsl-router` is copied to MongoDB (`MONGO_DB`, collection `nsl-router`) by a
-Firestore listener: `_id` = the Firestore document id, same fields, Timestamps as Dates, plus
-`_mirroredAt`. Firestore stays the source of truth; `STORE_READ=mongo` reads the copy (testing).
-`mesh-cli store-diff [--repair]` compares the two.
+`STORE` picks the source of truth of `nsl-router` (MongoDB: `MONGO_URL`, `MONGO_DB`, collection
+`nsl-router`, `_id` = the owner id, same fields, Timestamps as Dates):
+
+- `STORE=firestore` (default): Firestore. With `MONGO_URL` set, a Firestore listener copies the
+  collection to MongoDB (`_mirroredAt` on each copy).
+- `STORE=mongo`: MongoDB. Every read and write goes there (`NslRouterStore.ts`), the mirror does
+  not run, `domainName` is unique (over documents holding one). Writes made straight to Firestore
+  (mesh-dashboard) are not seen any more.
+
+`mesh-cli store-diff` compares the two; `--repair` (Firestore → MongoDB) is refused with `STORE=mongo`.
 
 ## Redis Keys
 

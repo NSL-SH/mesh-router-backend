@@ -1,10 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
-import { NSL_ROUTER_COLLECTION, NSLRouterData, NSLRouterMail } from "../DataBaseDTO/DataBaseNSLRouter.js";
+import { NSLRouterData, NSLRouterMail } from "../DataBaseDTO/DataBaseNSLRouter.js";
 import { getSendgridApiKey } from "../configuration/config.js";
 import { getRedisClient } from "../redis/redisClient.js";
 import { getDomain } from "./Domain.js";
-import { findByMailConfirmHash } from "../store/NslRouterStore.js";
+import { DELETE_FIELD, findByMailConfirmHash, setMerge, updateFields } from "../store/NslRouterStore.js";
 
 /**
  * Per-user mail forwarding, phase 1 of doc/USER_MAIL.md: mail to `<user>@<zone>` (also
@@ -85,9 +84,6 @@ export function forwardView(mail: NSLRouterMail | undefined, address: string, en
 
 // ---- storage -----------------------------------------------------------------
 
-function userDoc(uid: string) {
-  return getFirestore().collection(NSL_ROUTER_COLLECTION).doc(uid);
-}
 
 /** The active forward target of a user label, for InboundMail. */
 export async function findForward(label: string): Promise<{ uid: string; target: string } | undefined> {
@@ -127,7 +123,7 @@ export async function setForward(uid: string, user: NSLRouterData, rawTarget: un
     confirmExpires: new Date(Date.now() + CONFIRM_TTL_MS).toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  await userDoc(uid).set({ mail }, { merge: true });
+  await setMerge(uid, { mail });
   const address = `${user.domainName}@${zone}`;
   await sendConfirmation(target, address, `${confirmBase}/email/confirm/${token}`);
   console.log(`[MAIL FWD] ${user.domainName}: confirmation sent to @${target.split("@")[1]}`);
@@ -135,7 +131,7 @@ export async function setForward(uid: string, user: NSLRouterData, rawTarget: un
 }
 
 export async function clearForward(uid: string): Promise<void> {
-  await userDoc(uid).update({ mail: FieldValue.delete() });
+  await updateFields(uid, { mail: DELETE_FIELD });
 }
 
 /** Activates the forward whose confirmation token this is. Returns the address, or undefined. */
@@ -149,10 +145,10 @@ export async function confirmForward(token: string): Promise<{ address: string; 
   if (!found || !mail?.target || !mail.confirmExpires || Date.parse(mail.confirmExpires) < Date.now()) {
     return undefined;
   }
-  await userDoc(found.id).update({
+  await updateFields(found.id, {
     "mail.state": "active",
-    "mail.confirmHash": FieldValue.delete(),
-    "mail.confirmExpires": FieldValue.delete(),
+    "mail.confirmHash": DELETE_FIELD,
+    "mail.confirmExpires": DELETE_FIELD,
     "mail.updatedAt": new Date().toISOString(),
   });
   console.log(`[MAIL FWD] ${data.domainName}: forwarding confirmed`);

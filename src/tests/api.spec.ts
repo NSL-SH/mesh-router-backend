@@ -17,8 +17,7 @@ import {
   TEST_SERVER_DOMAIN,
 } from "./test-helpers.js";
 import type { Application } from "express";
-import { getFirestore } from "firebase-admin/firestore";
-import { NSL_ROUTER_COLLECTION } from "../DataBaseDTO/DataBaseNSLRouter.js";
+import { findById, setMerge, updateFields } from "../store/NslRouterStore.js";
 import { updateUserDomain } from "../services/Domain.js";
 import { forgetDomain } from "../services/DomainCache.js";
 import { registerRoutes } from "../services/Routes.js";
@@ -205,16 +204,16 @@ describe("Domain API", () => {
         error = e as Error;
       }
       expect(error?.message).to.equal("Domain name is not available.");
-      const stored = await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(testUserId).get();
-      expect(stored.data()?.domainName).to.equal(testUserId);
+      const stored = await findById(testUserId);
+      expect(stored?.domainName).to.equal(testUserId);
     });
 
     it("should let the holder of a since-reserved label keep it", async () => {
       // A transient staging doc holding a reserved label (the test user prefix keeps cleanup working)
-      await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(testUserId).update({ domainName: "ns9" });
+      await updateFields(testUserId, { domainName: "ns9" });
       await updateUserDomain(testUserId, { domainName: "ns9", publicKey: testKeys.publicKey });
-      const stored = await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(testUserId).get();
-      expect(stored.data()?.domainName).to.equal("ns9");
+      const stored = await findById(testUserId);
+      expect(stored?.domainName).to.equal("ns9");
     });
   });
 });
@@ -628,9 +627,8 @@ describe("Routes v2 API", () => {
       const label = generateTestUserId();
       await request(app).get(`/resolve/v2/${label}`).expect(404);
 
-      // written straight to Firestore, past the backend (as mesh-dashboard does)
-      await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(label)
-        .set({ domainName: label, serverDomain: TEST_SERVER_DOMAIN });
+      // written straight to the store, past the backend's cache
+      await setMerge(label, { domainName: label, serverDomain: TEST_SERVER_DOMAIN });
       try {
         await request(app).get(`/resolve/v2/${label}`).expect(404);
         await forgetDomain(label);

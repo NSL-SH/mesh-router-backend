@@ -2,6 +2,7 @@ import { getFirestore, type QuerySnapshot } from "firebase-admin/firestore";
 import { NSL_ROUTER_COLLECTION } from "../DataBaseDTO/DataBaseNSLRouter.js";
 import { isMongoConfigured, nslRouterCollection } from "./mongo.js";
 import { toMongo } from "./convert.js";
+import { storeIsMongo } from "./NslRouterStore.js";
 
 /**
  * Keeps a MongoDB copy of the Firestore `nsl-router` collection.
@@ -18,7 +19,8 @@ import { toMongo } from "./convert.js";
  *   (MongoDB unreachable at start, a change not written, the listener dropped) restarts
  *   the listener with a backoff, and its first snapshot resyncs everything.
  *
- * Off unless MONGO_URL is set.
+ * Off unless MONGO_URL is set, and off with STORE=mongo: MongoDB is then the source of
+ * truth and copying Firestore over it would undo its writes.
  */
 
 let unsubscribe: (() => void) | null = null;
@@ -111,6 +113,10 @@ function listen(): void {
 export function startStoreMirror(): void {
   if (!isMongoConfigured()) {
     console.log("[StoreMirror] MONGO_URL not set: no MongoDB mirror");
+    return;
+  }
+  if (storeIsMongo()) {
+    console.log("[StoreMirror] STORE=mongo: MongoDB is the source of truth, no mirror");
     return;
   }
   if (unsubscribe) return;

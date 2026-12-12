@@ -1,8 +1,7 @@
-import {NSL_ROUTER_COLLECTION, NSLRouterData} from "../DataBaseDTO/DataBaseNSLRouter.js";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import {NSLRouterData} from "../DataBaseDTO/DataBaseNSLRouter.js";
 import { dropUserZone, isUserZonesEnabled, onDomainAssigned } from "./DnsZones.js";
 import { forgetDomain, readDomainCache, writeDomainCache } from "./DomainCache.js";
-import { findAll, findByDomainName, findById } from "../store/NslRouterStore.js";
+import { DELETE_FIELD, findAll, findByDomainName, findById, removeDoc, setMerge, updateFields } from "../store/NslRouterStore.js";
 
 //https://www.nic.ad.jp/timeline/en/20th/appendix1.html#:~:text=Format%20of%20a%20domain%20name,a%20maximum%20of%20253%20characters.
 
@@ -177,21 +176,20 @@ export async function updateUserDomain(
     throw new Error("No valid data provided for update");
   }
 
-  const userDocRef = getFirestore().collection(NSL_ROUTER_COLLECTION).doc(userId);
   // ownerUid (DomainOwner.ts): only a Firebase user of this backend's own
   // project names it, never the request body or a service-key caller. Existing
   // documents get it from `mesh-cli backfill-owner-uid`.
   delete (cleanedData as Partial<NSLRouterData>).ownerUid;
   if (opts.ownerUid) {
-    const existing = await userDocRef.get();
-    if (!existing.exists || !existing.get("ownerUid")) {
+    const existing = await findById(userId);
+    if (!existing?.ownerUid) {
       (cleanedData as Partial<NSLRouterData>).ownerUid = opts.ownerUid;
     }
   }
-  await userDocRef.set(cleanedData, { merge: true });
+  await setMerge(userId, cleanedData);
   if (previous && previous.toLowerCase() !== domainName.toLowerCase()) {
     // the new name is not delegated yet: dormant until the live check says otherwise
-    await userDocRef.update({ "dns.live": FieldValue.delete() });
+    await updateFields(userId, { "dns.live": DELETE_FIELD });
     releaseZone(previous);
   }
   // the new name may be cached as unknown, the old one as this user's
@@ -199,8 +197,8 @@ export async function updateUserDomain(
   // the user's zone now, not at the box's first registration: the gateways order its
   // fallback certificates while the box is being set up (fire and forget)
   if (domainName && isUserZonesEnabled()) {
-    userDocRef.get()
-      .then((doc) => onDomainAssigned(userId, (doc.data() as NSLRouterData | undefined) ?? null))
+    findById(userId)
+      .then((doc) => onDomainAssigned(userId, doc))
       .catch((e) => console.error(`[dns] ${domainName}: zone on assignment failed: ${e.message ?? e}`));
   }
 }
@@ -221,7 +219,7 @@ export async function deleteUserDomain(userId: string): Promise<void> {
   }
 
   const label = (await getUserDomain(userId))?.domainName;
-  await getFirestore().collection(NSL_ROUTER_COLLECTION).doc(userId).delete();
+  await removeDoc(userId);
   await forgetDomain(label);
   releaseZone(label);
 }
@@ -238,8 +236,7 @@ export async function updateLastRouteRegistration(userId: string): Promise<strin
   }
 
   const lastRouteRegistration = new Date().toISOString();
-  const userDocRef = getFirestore().collection(NSL_ROUTER_COLLECTION).doc(userId);
-  await userDocRef.update({ lastRouteRegistration });
+  await updateFields(userId, { lastRouteRegistration });
 
   return lastRouteRegistration;
 }
@@ -256,11 +253,10 @@ export async function clearDomainAssignment(userId: string): Promise<void> {
   }
 
   const label = (await getUserDomain(userId))?.domainName;
-  const userDocRef = getFirestore().collection(NSL_ROUTER_COLLECTION).doc(userId);
-  await userDocRef.update({
-    domainName: FieldValue.delete(),
-    publicKey: FieldValue.delete(),
-    "dns.live": FieldValue.delete(),
+  await updateFields(userId, {
+    domainName: DELETE_FIELD,
+    publicKey: DELETE_FIELD,
+    "dns.live": DELETE_FIELD,
   });
   await forgetDomain(label);
   releaseZone(label);

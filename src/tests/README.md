@@ -62,13 +62,15 @@ Needs Redis and the Firebase test project, like `api.spec.ts`.
 
 ### Store mirror (`store-mirror.spec.ts`)
 
-Firestore ↔ MongoDB conversions (no services), then the `STORE_READ=mongo` read side against a
-throwaway MongoDB (skipped without `MONGO_URL`):
+Firestore ↔ MongoDB conversions (no services), then `STORE=mongo` reads and writes (Firestore's
+merge / dotted-path / delete semantics, unique `domainName`) against a throwaway MongoDB (skipped without `MONGO_URL`):
 
 ```bash
 docker run -d --name store-mongo -p 127.0.0.1:27018:27017 mongo:8.0
 pnpm build && MONGO_URL=mongodb://127.0.0.1:27018 MONGO_DB=store-test npx mocha --exit dist/tests/store-mirror.spec.js
 ```
+
+The whole suite also runs on MongoDB: `STORE=mongo npx mocha --exit "dist/**/*.spec.js"`.
 
 ### Guard (`guard.spec.ts`)
 

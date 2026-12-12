@@ -2,10 +2,9 @@ import { describe, it, before, beforeEach, after } from "mocha";
 import { expect } from "chai";
 import request from "supertest";
 import type { Application } from "express";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { createTestApp } from "./test-app.js";
 import { createTestUser, deleteTestUser, generateTestUserId, signMessage } from "./test-helpers.js";
-import { NSL_ROUTER_COLLECTION } from "../DataBaseDTO/DataBaseNSLRouter.js";
+import { DELETE_FIELD, findById, updateFields } from "../store/NslRouterStore.js";
 import { getRedisClient, closeRedisClient } from "../redis/redisClient.js";
 import { acmeLabelFromFqdn, addAcmeTxt, getAcmeTxt, isAcmeTxtValue, isApexAcmeFqdn } from "../services/AcmeDns.js";
 import { dropUserZone, userZoneName } from "../services/DnsZones.js";
@@ -62,7 +61,7 @@ describe("acme-dns API on the PowerDNS primary", function () {
   let sig: string;
   let other: { uid: string; sig: string };
   let savedServiceKey: string | undefined;
-  const ref = (id: string) => getFirestore().collection(NSL_ROUTER_COLLECTION).doc(id);
+  const stored = async (id: string) => findById(id);
 
   async function zoneTxt(label: string): Promise<string[]> {
     const z = await pdns.getZone(userZoneName(label));
@@ -85,7 +84,7 @@ describe("acme-dns API on the PowerDNS primary", function () {
   });
 
   beforeEach(async () => {
-    await ref(uid).update({ dns: { live: true } });
+    await updateFields(uid, { dns: { live: true } });
     await forgetDomain(uid); // written past the backend: drop the resolve cache's copy
     await getRedisClient().del(`acme:txt:${uid}`, `acme:rate:${uid}`);
     await dropUserZone(uid);
@@ -127,7 +126,7 @@ describe("acme-dns API on the PowerDNS primary", function () {
     });
 
     it("refuses a user our nameservers do not serve", async () => {
-      await ref(uid).update({ dns: FieldValue.delete() });
+      await updateFields(uid, { dns: DELETE_FIELD });
       expect((await update({ subdomain: uid, txt: txt("a") })).status).to.equal(409);
     });
 
@@ -199,12 +198,12 @@ describe("acme-dns API on the PowerDNS primary", function () {
       const res = await put({ force: "gateway", host: "Immich" });
       expect(res.status).to.equal(200);
       expect(res.body).to.include({ force: "gateway", host: "immich" });
-      expect((await ref(uid).get()).data()?.dns?.hostForce).to.deep.equal({ immich: "gateway" });
+      expect((await stored(uid))?.dns?.hostForce).to.deep.equal({ immich: "gateway" });
       expect((await put({ force: "gateway" })).body.answer).to.include({ kind: "gateway", reason: "forced to the gateway" });
-      expect((await ref(uid).get()).data()?.dns?.force).to.equal("gateway");
+      expect((await stored(uid))?.dns?.force).to.equal("gateway");
       await put({ force: "auto" });
       await put({ force: "auto", host: "immich" });
-      expect((await ref(uid).get()).data()?.dns).to.deep.equal({ live: true });
+      expect((await stored(uid))?.dns).to.deep.equal({ live: true });
     });
 
     it("refuses direct and other users", async () => {
@@ -218,15 +217,15 @@ describe("acme-dns API on the PowerDNS primary", function () {
       expect((await bySig({ force: "gateway" }, other.sig)).status).to.equal(401);
       expect((await bySig({ force: "direct" })).status).to.equal(400);
       expect((await bySig({ force: "gateway" })).body).to.include({ force: "gateway" });
-      expect((await ref(uid).get()).data()?.dns?.force).to.equal("gateway");
+      expect((await stored(uid))?.dns?.force).to.equal("gateway");
       await bySig({ force: "auto" });
-      expect((await ref(uid).get()).data()?.dns?.force).to.equal(undefined);
+      expect((await stored(uid))?.dns?.force).to.equal(undefined);
     });
   });
 
   describe("the dns block", () => {
     it("reports live (and its delegated alias) and force in /resolve/v2", async () => {
-      await ref(uid).update({ "dns.hostForce": { immich: "gateway" } });
+      await updateFields(uid, { "dns.hostForce": { immich: "gateway" } });
       const res = await request(app).get(`/resolve/v2/${uid}`);
       expect(res.body.dns).to.include({ delegated: true, live: true, force: "auto", answer: "gateway" });
       expect(res.body.dns.hostForce).to.deep.equal({ immich: "gateway" });

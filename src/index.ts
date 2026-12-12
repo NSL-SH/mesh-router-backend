@@ -11,6 +11,7 @@ import {startDnsReconciler} from "./services/DnsZones.js";
 import {startDnsHealthWatch} from "./services/DnsHealth.js";
 import {startGuardLists} from "./services/Guard.js";
 import {startStoreMirror} from "./store/FirestoreMirror.js";
+import {checkStoreConfig} from "./store/NslRouterStore.js";
 
 import 'dotenv/config';
 
@@ -19,6 +20,10 @@ expressApp.use(express.json());
 expressApp.use(cors());
 
 const port = 8192;
+// a wrong STORE must stop the start, not fall back to the other store
+const storeKind = checkStoreConfig();
+console.log(`nsl-router store: ${storeKind}`);
+
 expressApp.listen(port, async () => {
     initializeFb();
     await initializeCA();
@@ -43,7 +48,7 @@ expressApp.listen(port, async () => {
     startDnsHealthWatch();
     // public IP lists merged into the boxes' fleet ban list (Guard.ts)
     startGuardLists();
-    // MongoDB copy of nsl-router (off unless MONGO_URL is set); Firestore stays the source of truth
+    // MongoDB copy of nsl-router (off unless MONGO_URL is set, and with STORE=mongo)
     startStoreMirror();
 
     console.log('Listening on ' + port);
