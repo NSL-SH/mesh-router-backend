@@ -194,7 +194,7 @@ describe("Domain API", () => {
     });
   });
 
-  // POST /domain needs a Firebase user token, so the rule is tested on updateUserDomain
+  // POST /domain needs the service key, so the rule is tested on updateUserDomain
   describe("updateUserDomain reserved labels", () => {
     it("should refuse a reserved label to a user who doesn't hold it", async () => {
       let error: Error | null = null;
@@ -623,7 +623,7 @@ describe("Routes v2 API", () => {
       expect(response.body.routesTtl).to.be.a("number");
     });
 
-    it("caches an unknown label (a 404 costs no second Firestore read)", async () => {
+    it("caches an unknown label (a 404 costs no second store read)", async () => {
       const label = generateTestUserId();
       await request(app).get(`/resolve/v2/${label}`).expect(404);
 

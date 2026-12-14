@@ -135,8 +135,7 @@ export async function getUserDomain(userId: string): Promise<NSLRouterData | nul
  */
 export async function updateUserDomain(
   userId: string,
-  domainData: Partial<NSLRouterData>,
-  opts: { ownerUid?: string } = {}
+  domainData: Partial<NSLRouterData>
 ): Promise<void> {
   const { domainName } = domainData;
 
@@ -166,7 +165,7 @@ export async function updateUserDomain(
     if (isAvailable) previous = (await getUserDomain(userId))?.domainName;
   }
 
-  // Clean the data by removing undefined values before sending to Firestore
+  // Clean the data by removing undefined values before writing
   const cleanedData = Object.fromEntries(
     Object.entries(domainData).filter(([_, value]) => value !== undefined)
   );
@@ -176,16 +175,9 @@ export async function updateUserDomain(
     throw new Error("No valid data provided for update");
   }
 
-  // ownerUid (DomainOwner.ts): only a Firebase user of this backend's own
-  // project names it, never the request body or a service-key caller. Existing
-  // documents get it from `mesh-cli backfill-owner-uid`.
+  // ownerUid (DomainOwner.ts) was set by Firebase sign-in up to 2.x; nothing sets it any
+  // more, and never the request body
   delete (cleanedData as Partial<NSLRouterData>).ownerUid;
-  if (opts.ownerUid) {
-    const existing = await findById(userId);
-    if (!existing?.ownerUid) {
-      (cleanedData as Partial<NSLRouterData>).ownerUid = opts.ownerUid;
-    }
-  }
   await setMerge(userId, cleanedData);
   if (previous && previous.toLowerCase() !== domainName.toLowerCase()) {
     // the new name is not delegated yet: dormant until the live check says otherwise
@@ -263,7 +255,7 @@ export async function clearDomainAssignment(userId: string): Promise<void> {
 }
 
 /**
- * Gets all user domains from Firestore.
+ * Gets all user domains from the store.
  * Used for listing active domains.
  * @returns Array of user documents with their IDs
  */

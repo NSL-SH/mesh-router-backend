@@ -13,7 +13,7 @@
  *   dns zone diff [--ns <ip,…>]                compare it with what nameservers answer (default: the
  *                                              zone's current public NS, i.e. Cloudflare before the switch)
  *
- * Talks to Firestore, Redis and the PowerDNS hidden primary with the backend's own env
+ * Talks to MongoDB, Redis and the PowerDNS hidden primary with the backend's own env
  * (REDIS_URL, PDNS_API_URL, PDNS_API_KEY, DNS_IP_ZONE, DNS_GATEWAY_IPS, DNS_NS_HOSTS).
  * Every box gets a dormant zone on its first registration; it turns live by itself once the
  * parent zone holds `<user>.<zone> NS <one of DNS_NS_HOSTS>` (a Cloudflare record before the
@@ -21,7 +21,6 @@
  */
 import { promises as dnsp } from "dns";
 import { ACME_TXT_LIFETIME_MS, acmeRateState, listAcmeTxt } from "../services/AcmeDns.js";
-import { initializeFbForStore } from "../firebase/firebaseIntegration.js";
 import { NSLRouterData } from "../DataBaseDTO/DataBaseNSLRouter.js";
 import { findById } from "../store/NslRouterStore.js";
 import { getAllUserDomains, getDomain } from "../services/Domain.js";
@@ -78,7 +77,6 @@ function requireUserZones(): void {
 /** Look a user up by domain label (e.g. "wisera"). */
 async function findUser(label: string | undefined): Promise<{ uid: string; data: NSLRouterData }> {
   if (!label) throw new Error(`a user (domain label) is required\n${USAGE}`);
-  initializeFbForStore();
   const found = await getDomain(label.toLowerCase());
   if (!found) throw new Error(`no user with domain '${label}'`);
   return { uid: found.uid, data: found.domain };
@@ -233,7 +231,6 @@ async function sync(target: string | undefined, argv: string[]): Promise<void> {
       if (hasFlag(argv, "prune")) await prune(true);
       return;
     }
-    initializeFbForStore();
     const r = await syncAllUsers({ refreshScope: true });
     console.log(`live zones: ${r.synced} synced, ${r.probed} probed` +
       `${r.dormant.length ? `, back to dormant ${r.dormant.join(" ")}` : ""}${r.failed.length ? `, FAILED ${r.failed.join(" ")}` : ""}`);
@@ -251,7 +248,6 @@ async function sync(target: string | undefined, argv: string[]): Promise<void> {
  * Reads every user doc: the one place that does, so it runs only when asked.
  */
 async function prune(dryRun = false): Promise<void> {
-  initializeFbForStore();
   const held = new Set((await getAllUserDomains()).map((u) => u.data.domainName?.toLowerCase()).filter(Boolean));
   const orphans = (await listUserZoneLabels()).filter((label) => !held.has(label));
   for (const label of orphans) if (!dryRun) await dropUserZone(label);
@@ -281,7 +277,6 @@ function requireApexZone(): void {
 
 async function zoneSync(argv: string[]): Promise<void> {
   requireApexZone();
-  initializeFbForStore();
   const dryRun = hasFlag(argv, "dry-run");
   if (dryRun) console.log("(dry run: nothing written)");
   const r = await syncApex(dryRun);
@@ -326,7 +321,6 @@ function normalized(type: string, values: string[]): string {
 
 async function zoneDiff(argv: string[]): Promise<void> {
   if (!getDnsStaticZoneFile()) throw new Error("DNS_STATIC_ZONE_FILE is not set");
-  initializeFbForStore();
   const zone = getServerDomain();
   const { rrsets, skipped } = await loadApexRRsets();
 

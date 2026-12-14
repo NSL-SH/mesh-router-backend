@@ -21,15 +21,6 @@ if (-not (Test-Path ".env")) {
     }
 }
 
-# Check for serviceAccount.json
-if (-not (Test-Path "../config/serviceAccount.json")) {
-    Write-Host ""
-    Write-Host "[WARN] No serviceAccount.json found!" -ForegroundColor Yellow
-    Write-Host "       Copy your Firebase service account JSON to:" -ForegroundColor Yellow
-    Write-Host "       $ScriptDir\..\config\serviceAccount.json" -ForegroundColor White
-    Write-Host ""
-}
-
 # Build and start
 Write-Host "[INFO] Building dev container..." -ForegroundColor Cyan
 docker compose build

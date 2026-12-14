@@ -21,8 +21,6 @@ import {verifyEmailCredential, sendUserEmail, EmailError, EmailSendRequest} from
 import {MAX_INBOUND_BYTES, tokenMatches, readInboundForm, handleInbound, inboundDeps} from "./InboundMail.js";
 import {UserMailError, forwardView, setForward, clearForward, confirmForward, suppressionReason, confirmPage} from "./UserMail.js";
 import {recordReport, getSignedList, touchBox, takeReportSlot, MAX_GUARD_ALERTS_PER_REPORT} from "./Guard.js";
-import { getAuth } from "firebase-admin/auth";
-import { firebaseReady } from "../firebase/firebaseIntegration.js";
 import {ownerRoutes} from "./OwnerAPI.js";
 import {dnsSummary, listActiveDomains} from "./DomainActivity.js";
 
@@ -181,7 +179,7 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
 
   /**
    * GET /user/email/:userid/:sig
-   * Returns the account email for the user, read live from Firebase Auth.
+   * Returns the email on the user's record (404 when there is none).
    * Authenticated by the same Ed25519 signature scheme as route registration
    * (sign(userid) with the private key whose public key is stored for the user).
    * Used by the PCS self-check (ensure-email-synced.sh) to expose the real
@@ -207,24 +205,11 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
         return res.status(401).json({ error: "Invalid signature." });
       }
 
-      // The record's own email (copied from the Firebase account by
-      // `mesh-cli backfill-email`) first; while Firebase is still configured, a
-      // record without one falls back to the account, read live. An operator's id
-      // (`<uid>@yundera.com`) is not one of our accounts and answers 404: the
-      // operator gives its boxes their email itself. A key owner has none either:
-      // its box asked the email at install.
-      let email: string | undefined = typeof userData.email === "string" && userData.email ? userData.email : undefined;
-      if (!email) {
-        if (!firebaseReady()) {
-          return res.status(404).json({ error: "No email on file for this user." });
-        }
-        try {
-          const userRecord = await getAuth().getUser(ownerUidOf(userid, userData));
-          email = userRecord.email;
-        } catch (e) {
-          return res.status(404).json({ error: "No Firebase user for this id." });
-        }
-      }
+      // The record's own email (copied from the 2.x Firebase accounts by
+      // `mesh-cli backfill-email`). An operator's id (`<uid>@yundera.com`) has none and
+      // answers 404: the operator gives its boxes their email itself. A key owner has
+      // none either: its box asked the email at install.
+      const email = typeof userData.email === "string" && userData.email ? userData.email : undefined;
       if (!email) {
         return res.status(404).json({ error: "No email on file for this user." });
       }
@@ -275,7 +260,7 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
         domainName,
         serverDomain,
         publicKey
-      }, { ownerUid: req.user.firebase ? req.user.uid : undefined });
+      });
 
       // Log domain assignment if a new domain name was set
       if (domainName) {
@@ -406,7 +391,7 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
       const routesToStore = accepted.map(a => a.route);
       await registerRoutes(userid, routesToStore);
 
-      // Update lastRouteRegistration in Firestore
+      // Update lastRouteRegistration in the store
       await updateLastRouteRegistration(userid);
 
       // ip.<zone> allowlist: a failing nameserver primary must not fail the registration
@@ -500,7 +485,7 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
   /**
    * GET /resolve/v2/:domain
    * Resolve a domain to its routes (v2 API using Redis).
-   * Returns identity info from Firestore + routes from Redis.
+   * Returns identity info from the store + routes from Redis.
    *
    * :domain is the subdomain part (e.g., "alice" for alice.nsl.sh)
    *
@@ -512,7 +497,7 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
     try {
       const domain = req.params.domain.trim().toLowerCase();
 
-      // Identity from Firestore, through the Redis cache (DOMAIN_CACHE_TTL_SECONDS)
+      // Identity from the store, through the Redis cache (DOMAIN_CACHE_TTL_SECONDS)
       const domainData = await getDomainCached(domain);
 
       if (!domainData) {
@@ -1277,7 +1262,7 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
   /**
    * PUT /dns/v1/force/:userid/:sig
    * The same toggle with the box's credential (signature over the user id), for the
-   * box's own console, which holds no Firebase token.
+   * box's own console, which holds no service key.
    */
   router.put('/dns/v1/force/:userid/:sig', async (req, res) => {
     const { userid, sig } = req.params;

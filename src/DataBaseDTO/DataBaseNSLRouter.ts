@@ -42,14 +42,14 @@ export interface NSLRouterData {
     domainName: string;
     publicKey: string;
 
-    // Firebase uid of the person who owns this document. The document id is an opaque
+    // uid of the person who owns this document (a 2.x dashboard account; nothing writes it since 3.0.0). The document id is an opaque
     // owner id (`<uid>@yundera.com` for Yundera, one per box with multi-PCS), never a
     // uid itself — read it through ownerUidOf() (services/DomainOwner.ts).
     ownerUid?: string;
 
     // The owner's email, served to the box by GET /user/email (APP_EMAIL). Copied from
-    // the owner's Firebase account by `mesh-cli backfill-email`, so the backend answers
-    // without Firebase. Absent for key owners (their box asks the email at install) and
+    // the owner's 2.x Firebase account by `mesh-cli backfill-email` (removed in 3.0.0).
+    // Absent for key owners (their box asks the email at install) and
     // for an operator's ids (the operator gives its boxes their email).
     email?: string;
 

@@ -2,20 +2,21 @@ import { getRedisClient } from "../redis/redisClient.js";
 import { getDomainCacheTtl } from "../configuration/config.js";
 
 /**
- * Redis cache of a label's Firestore lookup, for GET /resolve/v2 only.
+ * Redis cache of a label's store lookup, for GET /resolve/v2 only.
  *
- * Every resolve used to be one Firestore query: the gateways (an offline box's empty
+ * Every resolve used to be one store query (Firestore then): the gateways (an offline box's empty
  * answer is asked again on each request), the CF Worker's colos and every box's own
  * zone watcher (every 120 s). On a Spark project that is the daily read quota, and once
  * it is spent every Firestore-backed endpoint answers 500 until midnight Pacific
- * (staging, 2026-11-12). Unknown labels are cached too: a 404 costs a read as well.
+ * (staging, 2026-11-12). MongoDB has no such quota (3.0.0), the cache still spares it the
+ * load. Unknown labels are cached too.
  *
  * Only the resolve path reads through it. Availability and ownership checks keep the
  * uncached getDomain(): a stale "not found" there would hand one name to two users.
  *
- * The backend's writes drop the entry (forgetDomain); the TTL bounds the rest — a
- * mesh-dashboard edit straight in Firestore shows after at most DOMAIN_CACHE_TTL_SECONDS.
- * Redis trouble never fails a resolve: it falls through to Firestore.
+ * The backend's writes drop the entry (forgetDomain); the TTL bounds the rest: an edit made straight in
+ * MongoDB shows after at most DOMAIN_CACHE_TTL_SECONDS.
+ * Redis trouble never fails a resolve: it falls through to the store.
  */
 
 const KEY_PREFIX = "domain:";

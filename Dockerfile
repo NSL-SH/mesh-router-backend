@@ -1,12 +1,3 @@
-# Was pinned to Node 20: node-fetch 2.x (via firebase-admin → google-auth-library
-# → gaxios 6 → node-fetch 2.7) threw "Premature close" minting Google OAuth2
-# access tokens on Node 22/24, which broke admin.auth() token mints (reset-link
-# CLI + dashboard password reset). The pin is lifted because node-fetch 2 is now
-# gone from the image entirely: firebase-admin 14 (modular API) pulls firestore 8
-# → google-gax 5 → google-auth-library 10 → gaxios 7 → native fetch, and the last
-# node-fetch 2 holdout, the unused optional @google-cloud/storage, is excluded in
-# pnpm-workspace.yaml. Verify with:
-#   pnpm why node-fetch   # must show only 3.x
 FROM node:24 AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"

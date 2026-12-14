@@ -6,18 +6,11 @@ Docker-based development environment for mesh-router-backend with hot reload and
 
 ### Prerequisites
 
-- Docker and Docker Compose
-- Firebase service account JSON file
+- Docker and Docker Compose (Redis and MongoDB run as containers of the stack)
 
 ### Setup
 
-1. **Add Firebase credentials:**
-   ```bash
-   # Copy your service account to the config directory
-   cp /path/to/your/serviceAccount.json ../config/serviceAccount.json
-   ```
-
-2. **Configure environment:**
+1. **Configure environment:**
    ```bash
    # Copy the example env file
    cp .env.example .env
@@ -26,7 +19,7 @@ Docker-based development environment for mesh-router-backend with hot reload and
    # SERVER_DOMAIN=nsl.sh
    ```
 
-3. **Start the development server:**
+2. **Start the development server:**
    ```bash
    # Linux/Mac
    ./start.sh
@@ -107,7 +100,7 @@ backend-dev/
 | `..:/app` | Source code (hot reload) |
 | `node_modules` | Named volume for dependencies (performance) |
 | `pnpm-store` | pnpm cache (faster installs) |
-| `../config:/app/config` | Firebase service account |
+| `../config:/app/config` | Mesh CA (generated if missing) |
 
 ### Environment Variables
 
@@ -115,7 +108,7 @@ backend-dev/
 |----------|-------------|---------|
 | `SERVER_DOMAIN` | Server domain suffix for all user domains (e.g., `nsl.sh`) | **Required** |
 | `NODE_ENV` | Node environment | `development` |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Path to Firebase service account | `/app/config/serviceAccount.json` |
+| `MONGO_URL` / `MONGO_DB` | MongoDB, the store (required) | the `mongo` container, `mesh-router-dev` |
 
 Create a `.env` file from the example:
 ```bash
@@ -174,8 +167,8 @@ pnpm lint
 |--------|----------|------|-------------|
 | GET | `/available/:domain` | Public | Check domain availability |
 | GET | `/domain/:userid` | Public | Get user's domain info |
-| POST | `/domain` | Firebase | Register/update domain |
-| DELETE | `/domain` | Firebase | Delete domain |
+| POST | `/domain` | Service key | Register/update domain |
+| DELETE | `/domain` | Service key | Delete domain |
 | GET | `/verify/:userid/:sig` | Public | Verify domain ownership |
 
 ### Routes v2 API (Redis-backed)
@@ -221,11 +214,10 @@ curl -X POST http://localhost:8192/routes/{userid}/{signature} \
    docker compose logs
    ```
 
-### Firebase errors
+### MongoDB errors
 
-1. Ensure `serviceAccount.json` exists in `../config/`
-2. Check the file is valid JSON
-3. Verify the service account has Firestore access
+1. `MONGO_URL is required`: the backend does not start without MongoDB; check `docker compose ps mongo`
+2. `STORE=firestore: Firestore is no longer supported`: remove `STORE` from `.env` (3.0.0)
 
 ### Dependencies not installing
 

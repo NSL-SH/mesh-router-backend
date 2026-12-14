@@ -2,7 +2,7 @@ import { describe, it } from "mocha";
 import { expect } from "chai";
 import { checkForwardTarget, confirmPage, forwardView, hashToken, UserMailError, userLabel } from "../services/UserMail.js";
 
-/** Per-user mail forwarding (UserMail.ts): the pure parts, no Firestore, Redis or SendGrid. */
+/** Per-user mail forwarding (UserMail.ts): the pure parts, no MongoDB, Redis or SendGrid. */
 
 describe("user mail forwarding", () => {
   it("maps local parts to the user label", () => {

@@ -19,8 +19,6 @@
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
-    "firebase": "^12.7.0",
-    "firebase-admin": "^14.3.0",
     "ioredis": "^5.4.1",
     "libsodium-wrappers": "^0.8.0",
     "mailparser": "^3.14.1",

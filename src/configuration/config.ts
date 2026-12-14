@@ -112,9 +112,9 @@ export function getRoutesTtl(): number {
 const DEFAULT_DOMAIN_CACHE_TTL_SECONDS = 60;
 
 /**
- * How long /resolve/v2 keeps a label's Firestore lookup in Redis (DOMAIN_CACHE_TTL_SECONDS,
+ * How long /resolve/v2 keeps a label's store lookup in Redis (DOMAIN_CACHE_TTL_SECONDS,
  * 0 = off). The backend's own writes drop the entry at once; the TTL bounds what it cannot
- * see (a mesh-dashboard edit straight in Firestore).
+ * see (an edit made straight in MongoDB).
  */
 export function getDomainCacheTtl(): number {
   const envValue = process.env.DOMAIN_CACHE_TTL_SECONDS;

@@ -6,7 +6,6 @@
  * default (lists what would be released); `--apply` releases. Replaces the HTTP
  * `POST /admin/cleanup` for operators: no token, run inside the backend container.
  */
-import { initializeFbForStore } from "../firebase/firebaseIntegration.js";
 import { hasFlag } from "../cli/format.js";
 import { getInactiveDomainDays } from "../configuration/config.js";
 import { getInactiveUserIds } from "../services/Routes.js";
@@ -18,7 +17,6 @@ import { closeMongo } from "../store/mongo.js";
 export async function main(argv: string[]): Promise<void> {
   const apply = hasFlag(argv, "apply");
   const json = hasFlag(argv, "json");
-  initializeFbForStore();
   const inactiveDays = getInactiveDomainDays();
   try {
     if (apply) {

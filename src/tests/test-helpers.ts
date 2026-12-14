@@ -21,7 +21,7 @@ export function generateTestUserId(): string {
 }
 
 /**
- * Create a test user with keypair in Firebase
+ * Create a test user with keypair in the store
  * The domainName is the userId itself (alphanumeric, valid for domain)
  */
 export async function createTestUser(userId: string): Promise<{ publicKey: string; privateKey: string }> {
@@ -51,7 +51,7 @@ export async function signMessage(privateKey: string, message: string): Promise<
 }
 
 /**
- * Delete a test user from Firebase
+ * Delete a test user from the store
  */
 export async function deleteTestUser(userId: string): Promise<void> {
   await removeDoc(userId);
@@ -70,7 +70,7 @@ export async function cleanupAllTestUsers(): Promise<void> {
 }
 
 /**
- * Get test user data from Firebase
+ * Get test user data from the store
  */
 export async function getTestUserData(userId: string): Promise<NSLRouterData | null> {
   return findById(userId);

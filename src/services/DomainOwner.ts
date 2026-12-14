@@ -1,24 +1,21 @@
 /**
- * Who owns an `nsl-router/<ownerId>` document, as an account of THIS backend.
+ * Who owns an `nsl-router/<ownerId>` document.
  *
- * The document id is an opaque owner id: whatever the caller authenticated as.
- * Two kinds exist:
+ * The document id is an opaque owner id: whatever the caller authenticated as. Kinds:
  *
- * - **A direct account** (mesh dashboard, open-source boxes): the id is a
- *   Firebase uid in this backend's own project.
+ * - **A key owner** (OwnerAPI.ts): the id is derived from the owner's public key.
+ * - **A mesh-dashboard account** (up to 2.x): the id is a uid of the Firebase project
+ *   this backend used then.
  * - **An operator's id**, sent with the service key (Yundera's orchestrator:
- *   `<uid>@yundera.com`). That person's account lives in the operator's own
- *   Firebase project, never in this one, and the operator provides the email
- *   to its boxes itself (they run `EMAIL_SYNC=false`).
+ *   `<uid>@yundera.com`). The operator provides the email to its boxes itself (they run
+ *   `EMAIL_SYNC=false`).
  *
- * `ownerUid` is the uid of the owning account in this backend's project. It is
- * written only when a Firebase user of this project creates or updates the
- * document (never from a service-key call, never from the request body), and
- * backfilled by `mesh-cli backfill-owner-uid`. An operator's document has none,
- * and no lookup ever reads its id as one of our uids.
+ * `ownerUid` is the uid of the owning dashboard account, written by Firebase sign-in up
+ * to 2.x. Nothing writes it since 3.0.0; it is kept on the records that have it, and
+ * other code (usage reports) still keys the person by it.
  */
 
-/** The uid to look up in this backend's Firebase Auth: the stored `ownerUid`, else the id itself. */
+/** The owning person's uid: the stored `ownerUid`, else the id itself. */
 export function ownerUidOf(ownerId: string, data?: { ownerUid?: string } | null): string {
   const stored = data?.ownerUid;
   return typeof stored === "string" && stored ? stored : ownerId;

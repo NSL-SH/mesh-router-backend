@@ -5,7 +5,6 @@
  * name whose box registered routes within INACTIVE_DOMAIN_DAYS, online first, then offline
  * by release time. Read-only. The admin page's Domains screen runs it with --json.
  */
-import { initializeFbForStore } from "../firebase/firebaseIntegration.js";
 import { hasFlag, MISSING, renderTable } from "../cli/format.js";
 import { listActiveDomains } from "../services/DomainActivity.js";
 import { closeRedisClient } from "../redis/redisClient.js";
@@ -13,7 +12,6 @@ import { closeMongo } from "../store/mongo.js";
 
 export async function main(argv: string[]): Promise<void> {
   const json = hasFlag(argv, "json");
-  initializeFbForStore();
   try {
     const r = await listActiveDomains();
     if (json) {

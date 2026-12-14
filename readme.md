@@ -10,10 +10,10 @@ Express.js API for Mesh Router domain management and route resolution. Handles u
 |--------|----------|------|-------------|
 | GET | `/available/:domain` | Public | Check if domain name is available |
 | GET | `/domain/:userid` | Public | Get user's domain info |
-| POST | `/domain` | Firebase | Register or update domain |
-| DELETE | `/domain` | Firebase | Delete user's domain |
+| POST | `/domain` | Service key | Register or update domain |
+| DELETE | `/domain` | Service key | Delete user's domain |
 | GET | `/verify/:userid/:sig` | Public | Verify domain ownership via Ed25519 signature |
-| GET | `/user/email/:userid/:sig` | Ed25519 Signature | The owner's email (box self-check `ensure-email-synced.sh`): the record's `email` (copied from the Firebase account by `mesh-cli backfill-email`), else, while Firebase is configured, the account's, read live (the document's `ownerUid`, else the id itself: `src/services/DomainOwner.ts`). An operator's id (`<uid>@yundera.com`) and a key owner have none and answer 404; operator boxes run `EMAIL_SYNC=false`, key owners gave their email at install |
+| GET | `/user/email/:userid/:sig` | Ed25519 Signature | The owner's email (box self-check `ensure-email-synced.sh`): the record's `email` (copied from the 2.x Firebase accounts; 404 without one). An operator's id (`<uid>@yundera.com`) and a key owner have none and answer 404; operator boxes run `EMAIL_SYNC=false`, key owners gave their email at install |
 
 ### Routes v2 API (Redis-backed)
 
@@ -149,14 +149,11 @@ pnpm install
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `SERVER_DOMAIN` | Yes | The server domain suffix for all user domains (e.g., `nsl.sh`) |
-| `GOOGLE_APPLICATION_CREDENTIALS` | With `STORE=firestore` | Path to Firebase service account JSON. Optional with `STORE=mongo`: without it the backend runs Firebase-free (no Firebase ID tokens, owner emails from the records, no Firestore copy) |
-| `STORE` | No | `firestore` (default) or `mongo`: where `nsl-router` is read and written (`src/store/NslRouterStore.ts`). With `firestore` and `MONGO_URL`, MongoDB is kept a copy (`FirestoreMirror.ts`); with `mongo` and Firebase, Firestore is kept a copy (`MongoMirror.ts`, needs a replica set), so switching back loses nothing |
-| `MONGO_URL` / `MONGO_DB` | With `STORE=mongo` | MongoDB connection string (secret) and database (default `mesh-router`) |
-| `FIRESTORE_MIRROR` | No | `off` stops the MongoDB → Firestore copy under `STORE=mongo` (the first step of removing Firebase). Default: on when Firebase is configured |
+| `MONGO_URL` / `MONGO_DB` | Yes / No | MongoDB, the store of `nsl-router` (`src/store/`): connection string (secret) and database (default `mesh-router`). The backend does not start without it |
 | `REDIS_URL` | Yes | Redis connection URL (e.g., `redis://localhost:6379`) |
 | `ROUTES_TTL_SECONDS` | No | TTL for route entries in seconds (default: 600) |
-| `DOMAIN_CACHE_TTL_SECONDS` | No | How long `GET /resolve/v2` keeps a label's Firestore lookup in Redis (`domain:<label>`), unknown labels included; the backend's own writes drop the entry at once, so the TTL only bounds edits made straight in Firestore (mesh-dashboard). `0` = off (default: 60) |
-| `SERVICE_API_KEY` | No | API key for service-to-service authentication |
+| `DOMAIN_CACHE_TTL_SECONDS` | No | How long `GET /resolve/v2` keeps a label's store lookup in Redis (`domain:<label>`), unknown labels included; the backend's own writes drop the entry at once, so the TTL only bounds edits made straight in MongoDB. `0` = off (default: 60) |
+| `SERVICE_API_KEY` | No | API key for service-to-service authentication (`Bearer <key>;<uid>`), the only auth of `POST`/`DELETE /domain` |
 | `CA_CERT_PATH` | No | Path to CA certificate for PKI (default: `config/ca-cert.pem`) |
 | `CA_KEY_PATH` | No | Path to CA private key for PKI (default: `config/ca-key.pem`) |
 | `CERT_VALIDITY_HOURS` | No | Certificate validity in hours (default: 72) |
@@ -175,9 +172,7 @@ pnpm install
 | `GUARD_PUBLIC_LISTS` | No | Public lists merged into the fleet list, comma-separated from `spamhaus-drop,dshield,blocklist-de`, or `none` (default: all) |
 | `GUARD_SIGNING_KEY` | No | base64 Ed25519 secret key (64 bytes) the list is signed with. Default: generated once and kept in Redis (`guard:signing-key`); boxes pin the public key, so keep it |
 
-**Service Account** (required):
-- Path: `./config/serviceAccount.json`
-- Documentation: [serviceAccount.json documentation](./config/serviceAccount.json.md)
+**Upgrading from 2.x** (3.0.0): Firebase and Firestore are gone. MongoDB is the only store: remove `STORE`, `FIRESTORE_MIRROR` and `GOOGLE_APPLICATION_CREDENTIALS` (and the service-account mount), keep `MONGO_URL`. A leftover `STORE=firestore` stops the start. A 2.x backend still on `STORE=firestore` must first run 2.4.x with `MONGO_URL` (the mirror), check `mesh-cli store-diff`, switch to `STORE=mongo`, then upgrade. Firebase ID tokens are no longer accepted (`POST`/`DELETE /domain` take the service key), `/user/email` answers the record's `email` only, and the `reset-link`, `backfill-email`, `backfill-owner-uid`, `store-diff` and `cutover-check` commands are removed.
 
 ### Development
 
@@ -235,14 +230,16 @@ src/
 │   ├── DomainLogger.ts         # Domain event audit logging
 │   ├── CertificateAuthority.ts # Private PKI certificate signing
 │   └── ExpressAuthenticateMiddleWare.ts
-├── firebase/
-│   └── firebaseIntegration.ts  # Firebase Admin SDK setup
+├── store/
+│   ├── NslRouterStore.ts       # every read and write of nsl-router
+│   ├── mongo.ts                # MongoDB connection and indexes
+│   └── scheme.md               # nsl-router document fields
 ├── redis/
 │   └── redisClient.ts          # Redis client configuration
 ├── library/
 │   └── KeyLib.ts               # Ed25519 signature utilities
 ├── DataBaseDTO/
-│   └── DataBaseNSLRouter.ts    # Firestore data models
+│   └── DataBaseNSLRouter.ts    # nsl-router data model
 └── tests/
     ├── api.spec.ts             # Integration tests
     ├── test-app.ts             # Test app factory
@@ -288,7 +285,7 @@ The system tracks domain activity and automatically cleans up inactive domains:
 
 **Cleanup Process:**
 1. Finds users with no route activity for > `INACTIVE_DOMAIN_DAYS`
-2. Clears their `domainName` and `publicKey` in Firestore (releases the domain)
+2. Clears their `domainName` and `publicKey` in the store (releases the domain)
 3. Removes them from Redis activity tracking
 4. Logs the release event
 
@@ -298,10 +295,10 @@ The system tracks domain activity and automatically cleans up inactive domains:
 
 The `serverDomain` returned by all API endpoints comes from the `SERVER_DOMAIN` environment variable, not from the database. This allows the same backend to serve different domains (e.g., `nsl.sh` for production, `domain.com` for staging) without database changes.
 
-The `serverDomain` field stored in Firestore is informational/audit only - it records what the client originally sent but is not used in API responses.
+The `serverDomain` field stored in the record is informational/audit only - it records what the client originally sent but is not used in API responses.
 
 ## References
 
-- [Firebase Admin SDK](https://github.com/firebase/firebase-admin-node)
+- [MongoDB Node.js driver](https://github.com/mongodb/node-mongodb-native)
 - [libsodium (Ed25519 signatures)](https://github.com/jedisct1/libsodium.js)
 - [ioredis](https://github.com/redis/ioredis)

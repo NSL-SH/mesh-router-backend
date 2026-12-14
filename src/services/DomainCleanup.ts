@@ -15,7 +15,7 @@ export interface CleanupResult {
  * Steps:
  * 1. Get inactive userIds from Redis (sorted set)
  * 2. For each userId:
- *    a. Fetch domain from Firestore
+ *    a. Fetch domain from the store
  *    b. Log RELEASED event
  *    c. Clear domain fields (domainName, publicKey)
  *    d. Remove from Redis activity set
@@ -34,7 +34,7 @@ export async function runCleanup(): Promise<CleanupResult> {
 
   for (const userId of inactiveUserIds) {
     try {
-      // Fetch domain info from Firestore
+      // Fetch domain info from the store
       const userData = await getUserDomain(userId);
 
       if (!userData || !userData.domainName) {
@@ -54,7 +54,7 @@ export async function runCleanup(): Promise<CleanupResult> {
       // Log the release event
       logDomainReleased(domainName, userId, actualInactiveDays);
 
-      // Clear domain assignment in Firestore (keeps user doc)
+      // Clear domain assignment in the store (keeps user doc)
       await clearDomainAssignment(userId);
 
       // Remove from Redis activity tracking

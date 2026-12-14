@@ -13,14 +13,9 @@
 import { main as usageApp } from "../scripts/usage-app.js";
 import { main as usageTop } from "../scripts/usage-top.js";
 import { main as usageSummary } from "../scripts/usage-summary.js";
-import { main as resetLink } from "../scripts/reset-link.js";
 import { main as dns } from "../scripts/dns.js";
-import { main as backfillOwnerUid } from "../scripts/backfill-owner-uid.js";
 import { main as guard } from "../scripts/guard.js";
-import { main as storeDiff } from "../scripts/store-diff.js";
-import { main as backfillEmail } from "../scripts/backfill-email.js";
 import { main as cleanup } from "../scripts/cleanup.js";
-import { main as cutoverCheck } from "../scripts/cutover-check.js";
 import { main as domains } from "../scripts/domains.js";
 
 type Command = {
@@ -51,19 +46,9 @@ const COMMANDS: Command[] = [
     run: usageTop,
   },
   {
-    name: "reset-link",
-    description: "Generate a Firebase password-reset link (does not send mail): <email> [--json].",
-    run: resetLink,
-  },
-  {
     name: "dns",
     description: "Nameserver: status|delegate|force|probe|sync <user>, allow (ip.<zone> allowlist). `mesh-cli dns` for usage.",
     run: dns,
-  },
-  {
-    name: "backfill-owner-uid",
-    description: "Write ownerUid (Firebase uid of the owner) on nsl-router docs without one; only when that Firebase user exists. Dry-run unless --apply. [--json].",
-    run: backfillOwnerUid,
   },
   {
     name: "guard",
@@ -71,24 +56,9 @@ const COMMANDS: Command[] = [
     run: guard,
   },
   {
-    name: "store-diff",
-    description: "Compare Firestore nsl-router and MongoDB from the source of truth (STORE); --repair makes the copy match. [--json]. Needs MONGO_URL.",
-    run: storeDiff,
-  },
-  {
-    name: "backfill-email",
-    description: "Copy each owner's Firebase account email into its record (served by /user/email without Firebase). Dry-run unless --apply. [--json].",
-    run: backfillEmail,
-  },
-  {
     name: "cleanup",
     description: "Release the names of owners inactive for INACTIVE_DOMAIN_DAYS. Dry-run unless --apply. [--json].",
     run: cleanup,
-  },
-  {
-    name: "cutover-check",
-    description: "Ready for STORE=mongo with Firestore as the way back? MongoDB, indexes, stores in sync, emails, reverse mirror. [--json].",
-    run: cutoverCheck,
   },
 ];
 

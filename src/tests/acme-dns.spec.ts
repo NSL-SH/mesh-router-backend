@@ -13,7 +13,7 @@ import * as pdns from "../services/PowerDns.js";
 
 /**
  * DNS-01 challenges (acme-dns API + lego httpreq) and the owner's force toggle.
- * The pure checks always run; the rest needs Firestore (config/serviceAccount.json),
+ * The pure checks always run; the rest needs MongoDB (MONGO_URL),
  * Redis and a PowerDNS primary, and is skipped without PDNS_API_URL (command in
  * dns-zones.spec.ts).
  */

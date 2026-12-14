@@ -20,15 +20,6 @@ if [ ! -f ".env" ]; then
     fi
 fi
 
-# Check for serviceAccount.json
-if [ ! -f "serviceAccount.json" ]; then
-    echo ""
-    echo "[WARN] No serviceAccount.json found!"
-    echo "       Copy your Firebase service account JSON to:"
-    echo "       $SCRIPT_DIR/serviceAccount.json"
-    echo ""
-fi
-
 # Build and start
 echo "[INFO] Building dev container..."
 docker compose build

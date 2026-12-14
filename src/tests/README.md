@@ -7,12 +7,12 @@ API integration tests for mesh-router-backend using Mocha, Chai, and Supertest.
 | File | Description |
 |------|-------------|
 | `api.spec.ts` | Main test suite for all API endpoints |
-| `test-app.ts` | Express app factory for testing (initializes Firebase, sets up routes) |
+| `test-app.ts` | Express app factory for testing (sets up routes) |
 | `test-helpers.ts` | Utility functions for test data management |
 
 ## Running Tests
 
-Tests must be run inside Docker (requires Redis and Firebase credentials):
+Tests must be run inside Docker (requires Redis and MongoDB, both in the dev stack):
 
 ```bash
 cd mesh-router-backend/backend-dev
@@ -58,38 +58,27 @@ docker compose exec mesh-router-backend pnpm test
 | `POST /owner/v1/rotate` | Old PROVIDER_STR stops verifying and the new one works, new key must co-sign, dashboard (legacy) owners can rotate |
 | `POST /owner/v1/release` | Name freed, wrong key 401 |
 
-Needs Redis and the Firebase test project, like `api.spec.ts`.
+Needs Redis and MongoDB, like `api.spec.ts`.
 
-### Cutover kit (`cutover.spec.ts`)
+### Email and startup check (`user-email.spec.ts`)
 
-`GET /user/email` answering from the record's `email`, and the MongoDB → Firestore mirror
-(`store/MongoMirror.ts`, the way back from `STORE=mongo`): full sync, an empty MongoDB never
-emptying Firestore, live inserts / updates / deletes, catching up after a restart. The mirror runs
-between two test collections (`nsl-router-mirror-test` on both sides), never `nsl-router`.
-Change streams need a replica set:
+`GET /user/email` answering the record's `email` (404 without one, 401 on a wrong signature), and
+the startup check: no `MONGO_URL` or a 2.x `STORE=firestore` stops the start. Needs Redis and MongoDB.
 
-```bash
-docker run -d --name store-mongo -p 127.0.0.1:27018:27017 mongo:8.0 --replSet rs0
-docker exec store-mongo mongosh --eval 'rs.initiate()'
-pnpm build && STORE=mongo MONGO_URL='mongodb://127.0.0.1:27018/?directConnection=true' MONGO_DB=store-test npx mocha --exit dist/tests/cutover.spec.js
-```
+### Store (`store.spec.ts`)
 
-### Store mirror (`store-mirror.spec.ts`)
-
-Firestore ↔ MongoDB conversions (no services), then `STORE=mongo` reads and writes (Firestore's
-merge / dotted-path / delete semantics, unique `domainName`) against a throwaway MongoDB (skipped without `MONGO_URL`):
+`NslRouterStore.ts` reads and writes (merge / dotted-path / delete semantics, unique `domainName`)
+against a throwaway MongoDB (skipped without `MONGO_URL`):
 
 ```bash
 docker run -d --name store-mongo -p 127.0.0.1:27018:27017 mongo:8.0
-pnpm build && MONGO_URL=mongodb://127.0.0.1:27018 MONGO_DB=store-test npx mocha --exit dist/tests/store-mirror.spec.js
+pnpm build && MONGO_URL=mongodb://127.0.0.1:27018 MONGO_DB=store-test npx mocha --exit dist/tests/store.spec.js
 ```
-
-The whole suite also runs on MongoDB: `STORE=mongo npx mocha --exit "dist/**/*.spec.js"`.
 
 ### Guard (`guard.spec.ts`)
 
 Address/range parsing and the public-list parsers (no Redis), then the quorum, escalation,
-list building and signature against Redis only (no Firebase):
+list building and signature against Redis only (no MongoDB):
 
 ```bash
 docker run -d --name guard-redis -p 127.0.0.1:16379:6379 redis:7-alpine
@@ -105,7 +94,7 @@ pnpm build && REDIS_URL=redis://127.0.0.1:16379 npx mocha --exit dist/tests/guar
 const userId = generateTestUserId();
 // => "testusermkwtms4wddyy87"
 
-// Create user with Ed25519 keypair in Firestore
+// Create user with Ed25519 keypair in the store
 const { publicKey, privateKey } = await createTestUser(userId);
 
 // Sign a message for authenticated requests
@@ -135,7 +124,7 @@ Tests use these environment variables (set in `test-app.ts`):
 |----------|---------|-------------|
 | `SERVER_DOMAIN` | `test.example.com` | Domain suffix for tests |
 | `REDIS_URL` | `redis://localhost:6379` | Redis connection (use `redis://redis:6379` in Docker) |
-| `GOOGLE_APPLICATION_CREDENTIALS` | - | Path to Firebase service account JSON |
+| `MONGO_URL` / `MONGO_DB` | - | MongoDB, the store (the dev stack sets them; use a throwaway database) |
 
 ## Test Data Isolation
 
@@ -149,7 +138,7 @@ Tests use these environment variables (set in `test-app.ts`):
 1. Import helpers from `test-helpers.ts`
 2. Use `beforeEach`/`afterEach` for test isolation
 3. Use `signMessage()` for authenticated endpoints
-4. Verify both API response and underlying storage (Firestore/Redis)
+4. Verify both API response and underlying storage (MongoDB/Redis)
 
 Example:
 

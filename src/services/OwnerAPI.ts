@@ -19,8 +19,7 @@ import { logDomainAssigned } from "./DomainLogger.js";
  *
  * rotate and release work for every owner, including the dashboard's (the key stored for
  * the userid signs). A PROVIDER_STR (a signature over the bare userid) is never accepted:
- * it is not a payload. Writes go to Firestore like every other write, so the MongoDB
- * mirror carries them. Additive: no existing endpoint changes.
+ * it is not a payload. Writes go through the store like every other write. Additive: no existing endpoint changes.
  */
 
 class OwnerError extends Error {

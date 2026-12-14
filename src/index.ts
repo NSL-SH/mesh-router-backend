@@ -2,7 +2,6 @@ import cors from "cors";
 import cron from "node-cron";
 import express from "express";
 
-import {initializeFb, initializeFbIfConfigured} from "./firebase/firebaseIntegration.js";
 import {initializeCA} from "./services/CertificateAuthority.js";
 import {routerAPI} from "./services/RouterAPI.js";
 import {runCleanup} from "./services/DomainCleanup.js";
@@ -10,9 +9,7 @@ import {getCleanupCronSchedule} from "./configuration/config.js";
 import {startDnsReconciler} from "./services/DnsZones.js";
 import {startDnsHealthWatch} from "./services/DnsHealth.js";
 import {startGuardLists} from "./services/Guard.js";
-import {startStoreMirror} from "./store/FirestoreMirror.js";
 import {checkStoreConfig} from "./store/NslRouterStore.js";
-import {startMongoMirror} from "./store/MongoMirror.js";
 
 import 'dotenv/config';
 
@@ -21,19 +18,10 @@ expressApp.use(express.json());
 expressApp.use(cors());
 
 const port = 8192;
-// a wrong STORE must stop the start, not fall back to the other store
-const storeKind = checkStoreConfig();
-console.log(`nsl-router store: ${storeKind}`);
+// no MongoDB, or a 2.x STORE=firestore left in the env: stop the start
+checkStoreConfig();
 
 expressApp.listen(port, async () => {
-    // Firebase is required while Firestore is the store; with STORE=mongo it is optional:
-    // with it, Firestore is kept as the way back (MongoMirror.ts); without it, the
-    // backend runs Firebase-free (no ID tokens, owner emails from the records only)
-    if (storeKind === "mongo") {
-        console.log(initializeFbIfConfigured() ? "[Firebase] configured" : "[Firebase] not configured: running without Firebase");
-    } else {
-        initializeFb();
-    }
     await initializeCA();
     routerAPI(expressApp);
 
@@ -56,10 +44,6 @@ expressApp.listen(port, async () => {
     startDnsHealthWatch();
     // public IP lists merged into the boxes' fleet ban list (Guard.ts)
     startGuardLists();
-    // MongoDB copy of nsl-router (off unless MONGO_URL is set, and with STORE=mongo)
-    startStoreMirror();
-    // with STORE=mongo: Firestore copy of MongoDB, the way back (off without Firebase or with FIRESTORE_MIRROR=off)
-    startMongoMirror();
 
     console.log('Listening on ' + port);
 });

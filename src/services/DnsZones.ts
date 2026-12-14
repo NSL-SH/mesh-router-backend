@@ -260,7 +260,7 @@ const CAA_TTL = 300;
 const PROBE_INTERVAL_MS = 10 * 60 * 1000;
 /** A registration triggers a probe when the last one is older than this. */
 const PROBE_ON_REGISTRATION_MS = 60 * 1000;
-/** Users in scope are re-read from Firestore this often (reads are counted). */
+/** Users in scope are re-read from the store this often (reads are counted). */
 const SCOPE_REFRESH_MS = 10 * 60 * 1000;
 const PROBE_CONCURRENCY = 4;
 
@@ -750,7 +750,7 @@ function rememberUser(user: ScopeUser | null, uid: string): void {
 /**
  * After a route registration (fire and forget): make sure the user has a zone (dormant
  * the first time), check the delegation when due, then probe and sync a live user.
- * `data` is the user doc the registration already read: no Firestore read here.
+ * `data` is the user doc the registration already read: no store read here.
  */
 export async function onRegistration(uid: string, data: NSLRouterData | null): Promise<void> {
   if (!isUserZonesEnabled() || !data?.domainName) return;
@@ -932,7 +932,7 @@ const liveChecking = new Set<string>();
 
 /**
  * Check the delegation when due (or now with `force`) and store a change: `dns.live` in
- * Firestore (written on transitions only), the scope, and the zone (live answer or
+ * the store (written on transitions only), the scope, and the zone (live answer or
  * dormant). True when the state changed.
  */
 export async function refreshLive(uid: string, data: NSLRouterData, force = false): Promise<boolean> {

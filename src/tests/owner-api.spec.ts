@@ -9,8 +9,8 @@ import { generateKeyPair, sign } from "../library/KeyLib.js";
 import { buildOwnerPayload, ownerIdFor } from "../library/OwnerMessage.js";
 
 /**
- * Owner API (services/OwnerAPI.ts). Like api.spec.ts it needs Redis and the Firebase
- * test project: see tests/README.md. Every document it writes is deleted after.
+ * Owner API (services/OwnerAPI.ts). Like api.spec.ts it needs Redis and MongoDB:
+ * see tests/README.md. Every document it writes is deleted after.
  */
 describe("Owner API", () => {
   let app: express.Application;

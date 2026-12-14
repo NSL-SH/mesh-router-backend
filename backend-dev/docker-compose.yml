@@ -19,17 +19,14 @@ services:
       # Mount entrypoint script
       - ./entrypoint-dev.sh:/entrypoint-dev.sh:ro
 
-      # Mount config directory (contains serviceAccount.json if present)
-      # Note: Not read-only because CA auto-generates cert/key if missing
+      # Mount config directory (the mesh CA; not read-only: it is generated if missing)
       - ../config:/app/config
     environment:
       - NODE_ENV=development
-      # Firebase config - uses config from parent directory
-      - GOOGLE_APPLICATION_CREDENTIALS=/app/config/serviceAccount.json
       # Redis connection for routes storage
       - REDIS_URL=redis://redis:6379
       - SERVER_DOMAIN=${SERVER_DOMAIN:-test.example.com}
-      # MongoDB mirror of nsl-router (src/store/), local container; unset MONGO_URL to run without it
+      # MongoDB, the store of nsl-router (src/store/): required, local container
       - MONGO_URL=${MONGO_URL:-mongodb://mongo:27017/?directConnection=true}
       - MONGO_DB=${MONGO_DB:-mesh-router-dev}
     env_file:
@@ -56,10 +53,8 @@ services:
   mongo:
     image: mongo:8.0
     container_name: mesh-router-mongo
-    # a one-member replica set: the MongoDB → Firestore mirror (STORE=mongo) needs change streams
-    command: ["--replSet", "rs0", "--bind_ip_all"]
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}).ok }"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
       timeout: 10s
       retries: 10

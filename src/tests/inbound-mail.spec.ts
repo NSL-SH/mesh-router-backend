@@ -7,7 +7,7 @@ import { parseMailAliases, DEFAULT_MAIL_ALIASES } from "../configuration/config.
 import { isReservedDomain } from "../services/Domain.js";
 
 /**
- * Inbound mail catch-all (SendGrid Inbound Parse → forward). Pure: no Firestore, Redis or
+ * Inbound mail catch-all (SendGrid Inbound Parse → forward). Pure: no MongoDB, Redis or
  * SendGrid; the claim/send dependencies are recorded fakes.
  */
 

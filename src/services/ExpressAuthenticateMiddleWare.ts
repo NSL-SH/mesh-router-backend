@@ -1,13 +1,9 @@
 // Authentication middleware
-import { getAuth } from "firebase-admin/auth";
 import type { Request, Response, NextFunction } from "express";
-import { firebaseReady } from "../firebase/firebaseIntegration.js";
 
 export interface AuthUserRequest extends Request {
   user?: {
     uid: string;
-    /** True when `uid` comes from a verified Firebase ID token of this backend's project (not the service key). */
-    firebase?: boolean;
   };
 }
 
@@ -29,11 +25,9 @@ function logAuthFailure(req: Request, reason: string, context: Record<string, un
 }
 
 /**
- * Combined authentication middleware that supports:
- * 1. SERVICE_API_KEY authentication (for service-to-service calls)
- *    Format: Bearer SERVICE_API_KEY;uid
- * 2. Firebase authentication (for end-user calls)
- *    Format: Bearer <firebase-id-token>
+ * Service-to-service authentication: `Authorization: Bearer SERVICE_API_KEY;uid`, acting
+ * for `uid`. Owners sign their own calls instead (Ed25519, OwnerAPI.ts / the signed
+ * routes); Firebase ID tokens went with Firebase in 3.0.0.
  */
 export const authenticate = async (
   req: AuthUserRequest,
@@ -61,23 +55,8 @@ export const authenticate = async (
       return next();
     }
 
-    // Fall back to Firebase authentication: none when the backend runs without Firebase
-    if (!firebaseReady()) {
-      logAuthFailure(req, 'firebase_off');
-      return res.status(401).json({ error: "Unauthorized" });
-    }
-    const idToken = authHeader.split("Bearer ")[1];
-
-    try {
-      const decodedToken = await getAuth().verifyIdToken(idToken);
-      req.user = { uid: decodedToken.uid, firebase: true };
-      next();
-    } catch (firebaseError) {
-      logAuthFailure(req, 'firebase_token_invalid', {
-        error: firebaseError instanceof Error ? firebaseError.message : String(firebaseError)
-      });
-      return res.status(401).json({ error: "Unauthorized" });
-    }
+    logAuthFailure(req, 'invalid_service_token');
+    return res.status(401).json({ error: "Unauthorized" });
   } catch (error) {
     logAuthFailure(req, 'auth_middleware_error', {
       error: error instanceof Error ? error.message : String(error)

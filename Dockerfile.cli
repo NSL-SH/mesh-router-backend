@@ -1,6 +1,6 @@
 # nsl — the owner CLI (src/nsl/), image ghcr.io/nsl-sh/nsl-cli.
 #
-# One esbuild bundle on node slim: none of the backend's server dependencies (firebase,
+# One esbuild bundle on node slim: none of the backend's server dependencies (express,
 # redis, mongodb…) are in it. The owner key is read from stdin / the terminal and never
 # written: run it with --rm.
 #
