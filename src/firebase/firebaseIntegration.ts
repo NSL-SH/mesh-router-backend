@@ -27,7 +27,16 @@ if (fs.existsSync(filePath)) {
   console.warn('[Firebase] Set GOOGLE_APPLICATION_CREDENTIALS or place serviceAccount.json in config/');
 }
 
+let initialized = false;
+
+/** True once Firebase is initialized (initializeFb, or initializeFbIfConfigured with credentials). */
+export function firebaseReady(): boolean {
+  return initialized;
+}
+
+/** Initializes Firebase; throws without a service account. Idempotent. */
 export function initializeFb() {
+  if (initialized) return;
   if (!serviceAccount) {
     console.error('[Firebase] Cannot initialize - no service account configured');
     throw new Error('Firebase service account not configured. See warnings above.');
@@ -35,4 +44,25 @@ export function initializeFb() {
   initializeApp({
     credential: cert(serviceAccount)
   });
+  initialized = true;
+}
+
+/**
+ * Initializes Firebase when a service account is there, else leaves it off and returns
+ * false. With STORE=mongo the backend runs without Firebase: no Firestore fallback copy,
+ * no Firebase ID tokens, owner emails from the records only.
+ */
+export function initializeFbIfConfigured(): boolean {
+  if (!serviceAccount) return false;
+  initializeFb();
+  return true;
+}
+
+/**
+ * For a command that only reads and writes nsl-router through the store: Firebase is
+ * required with STORE=firestore, optional with STORE=mongo.
+ */
+export function initializeFbForStore(): void {
+  if ((process.env.STORE || "firestore").toLowerCase() === "mongo") initializeFbIfConfigured();
+  else initializeFb();
 }

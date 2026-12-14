@@ -30,7 +30,7 @@ services:
       - REDIS_URL=redis://redis:6379
       - SERVER_DOMAIN=${SERVER_DOMAIN:-test.example.com}
       # MongoDB mirror of nsl-router (src/store/), local container; unset MONGO_URL to run without it
-      - MONGO_URL=${MONGO_URL:-mongodb://mongo:27017}
+      - MONGO_URL=${MONGO_URL:-mongodb://mongo:27017/?directConnection=true}
       - MONGO_DB=${MONGO_DB:-mesh-router-dev}
     env_file:
       - path: .env
@@ -56,6 +56,13 @@ services:
   mongo:
     image: mongo:8.0
     container_name: mesh-router-mongo
+    # a one-member replica set: the MongoDB → Firestore mirror (STORE=mongo) needs change streams
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}).ok }"]
+      interval: 5s
+      timeout: 10s
+      retries: 10
     ports:
       - "127.0.0.1:27017:27017"
     restart: unless-stopped

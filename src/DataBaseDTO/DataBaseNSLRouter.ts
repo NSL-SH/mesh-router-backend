@@ -47,6 +47,12 @@ export interface NSLRouterData {
     // uid itself — read it through ownerUidOf() (services/DomainOwner.ts).
     ownerUid?: string;
 
+    // The owner's email, served to the box by GET /user/email (APP_EMAIL). Copied from
+    // the owner's Firebase account by `mesh-cli backfill-email`, so the backend answers
+    // without Firebase. Absent for key owners (their box asks the email at install) and
+    // for an operator's ids (the operator gives its boxes their email).
+    email?: string;
+
     // Target port where Caddy listens for incoming traffic (default: 443)
     targetPort?: number;
 

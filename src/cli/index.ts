@@ -18,6 +18,9 @@ import { main as dns } from "../scripts/dns.js";
 import { main as backfillOwnerUid } from "../scripts/backfill-owner-uid.js";
 import { main as guard } from "../scripts/guard.js";
 import { main as storeDiff } from "../scripts/store-diff.js";
+import { main as backfillEmail } from "../scripts/backfill-email.js";
+import { main as cleanup } from "../scripts/cleanup.js";
+import { main as cutoverCheck } from "../scripts/cutover-check.js";
 
 type Command = {
   name: string;
@@ -63,8 +66,23 @@ const COMMANDS: Command[] = [
   },
   {
     name: "store-diff",
-    description: "Compare Firestore nsl-router with its MongoDB mirror; --repair makes MongoDB match. [--json]. Needs MONGO_URL.",
+    description: "Compare Firestore nsl-router and MongoDB from the source of truth (STORE); --repair makes the copy match. [--json]. Needs MONGO_URL.",
     run: storeDiff,
+  },
+  {
+    name: "backfill-email",
+    description: "Copy each owner's Firebase account email into its record (served by /user/email without Firebase). Dry-run unless --apply. [--json].",
+    run: backfillEmail,
+  },
+  {
+    name: "cleanup",
+    description: "Release the names of owners inactive for INACTIVE_DOMAIN_DAYS. Dry-run unless --apply. [--json].",
+    run: cleanup,
+  },
+  {
+    name: "cutover-check",
+    description: "Ready for STORE=mongo with Firestore as the way back? MongoDB, indexes, stores in sync, emails, reverse mirror. [--json].",
+    run: cutoverCheck,
   },
 ];
 

@@ -13,7 +13,7 @@ Express.js API for Mesh Router domain management and route resolution. Handles u
 | POST | `/domain` | Firebase | Register or update domain |
 | DELETE | `/domain` | Firebase | Delete user's domain |
 | GET | `/verify/:userid/:sig` | Public | Verify domain ownership via Ed25519 signature |
-| GET | `/user/email/:userid/:sig` | Ed25519 Signature | The owner's account email, read live from this backend's Firebase Auth (box self-check `ensure-email-synced.sh`). The account is the document's `ownerUid`, else the id itself (`src/services/DomainOwner.ts`). An operator's id (`<uid>@yundera.com`) is not an account here and answers 404; such boxes run `EMAIL_SYNC=false`. Backfill the field with `mesh-cli backfill-owner-uid` |
+| GET | `/user/email/:userid/:sig` | Ed25519 Signature | The owner's email (box self-check `ensure-email-synced.sh`): the record's `email` (copied from the Firebase account by `mesh-cli backfill-email`), else, while Firebase is configured, the account's, read live (the document's `ownerUid`, else the id itself: `src/services/DomainOwner.ts`). An operator's id (`<uid>@yundera.com`) and a key owner have none and answer 404; operator boxes run `EMAIL_SYNC=false`, key owners gave their email at install |
 
 ### Routes v2 API (Redis-backed)
 
@@ -86,7 +86,7 @@ Response includes both accepted and rejected routes:
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | GET | `/domains/active` | Public | List all active domains (with recent route activity) |
-| POST | `/admin/cleanup` | SERVICE_API_KEY | Manually trigger inactive domain cleanup |
+| POST | `/admin/cleanup` | SERVICE_API_KEY | Manually trigger inactive domain cleanup (operators: `mesh-cli cleanup [--apply]`) |
 
 ### Certificate Authority (Private PKI)
 
@@ -149,7 +149,10 @@ pnpm install
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `SERVER_DOMAIN` | Yes | The server domain suffix for all user domains (e.g., `nsl.sh`) |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Yes | Path to Firebase service account JSON |
+| `GOOGLE_APPLICATION_CREDENTIALS` | With `STORE=firestore` | Path to Firebase service account JSON. Optional with `STORE=mongo`: without it the backend runs Firebase-free (no Firebase ID tokens, owner emails from the records, no Firestore copy) |
+| `STORE` | No | `firestore` (default) or `mongo`: where `nsl-router` is read and written (`src/store/NslRouterStore.ts`). With `firestore` and `MONGO_URL`, MongoDB is kept a copy (`FirestoreMirror.ts`); with `mongo` and Firebase, Firestore is kept a copy (`MongoMirror.ts`, needs a replica set), so switching back loses nothing |
+| `MONGO_URL` / `MONGO_DB` | With `STORE=mongo` | MongoDB connection string (secret) and database (default `mesh-router`) |
+| `FIRESTORE_MIRROR` | No | `off` stops the MongoDB → Firestore copy under `STORE=mongo` (the first step of removing Firebase). Default: on when Firebase is configured |
 | `REDIS_URL` | Yes | Redis connection URL (e.g., `redis://localhost:6379`) |
 | `ROUTES_TTL_SECONDS` | No | TTL for route entries in seconds (default: 600) |
 | `DOMAIN_CACHE_TTL_SECONDS` | No | How long `GET /resolve/v2` keeps a label's Firestore lookup in Redis (`domain:<label>`), unknown labels included; the backend's own writes drop the entry at once, so the TTL only bounds edits made straight in Firestore (mesh-dashboard). `0` = off (default: 60) |

@@ -2,7 +2,7 @@ import cors from "cors";
 import cron from "node-cron";
 import express from "express";
 
-import {initializeFb} from "./firebase/firebaseIntegration.js";
+import {initializeFb, initializeFbIfConfigured} from "./firebase/firebaseIntegration.js";
 import {initializeCA} from "./services/CertificateAuthority.js";
 import {routerAPI} from "./services/RouterAPI.js";
 import {runCleanup} from "./services/DomainCleanup.js";
@@ -12,6 +12,7 @@ import {startDnsHealthWatch} from "./services/DnsHealth.js";
 import {startGuardLists} from "./services/Guard.js";
 import {startStoreMirror} from "./store/FirestoreMirror.js";
 import {checkStoreConfig} from "./store/NslRouterStore.js";
+import {startMongoMirror} from "./store/MongoMirror.js";
 
 import 'dotenv/config';
 
@@ -25,7 +26,14 @@ const storeKind = checkStoreConfig();
 console.log(`nsl-router store: ${storeKind}`);
 
 expressApp.listen(port, async () => {
-    initializeFb();
+    // Firebase is required while Firestore is the store; with STORE=mongo it is optional:
+    // with it, Firestore is kept as the way back (MongoMirror.ts); without it, the
+    // backend runs Firebase-free (no ID tokens, owner emails from the records only)
+    if (storeKind === "mongo") {
+        console.log(initializeFbIfConfigured() ? "[Firebase] configured" : "[Firebase] not configured: running without Firebase");
+    } else {
+        initializeFb();
+    }
     await initializeCA();
     routerAPI(expressApp);
 
@@ -50,6 +58,8 @@ expressApp.listen(port, async () => {
     startGuardLists();
     // MongoDB copy of nsl-router (off unless MONGO_URL is set, and with STORE=mongo)
     startStoreMirror();
+    // with STORE=mongo: Firestore copy of MongoDB, the way back (off without Firebase or with FIRESTORE_MIRROR=off)
+    startMongoMirror();
 
     console.log('Listening on ' + port);
 });

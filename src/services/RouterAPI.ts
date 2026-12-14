@@ -22,6 +22,7 @@ import {MAX_INBOUND_BYTES, tokenMatches, readInboundForm, handleInbound, inbound
 import {UserMailError, forwardView, setForward, clearForward, confirmForward, suppressionReason, confirmPage} from "./UserMail.js";
 import {recordReport, getSignedList, touchBox, takeReportSlot, MAX_GUARD_ALERTS_PER_REPORT} from "./Guard.js";
 import { getAuth } from "firebase-admin/auth";
+import { firebaseReady } from "../firebase/firebaseIntegration.js";
 import {ownerRoutes} from "./OwnerAPI.js";
 
 /**
@@ -228,15 +229,23 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
         return res.status(401).json({ error: "Invalid signature." });
       }
 
-      // Firebase Auth is the authoritative source of the account email. An
-      // operator's id (`<uid>@yundera.com`) is not one of our accounts and
-      // answers 404: the operator gives its boxes their email itself.
-      let email: string | undefined;
-      try {
-        const userRecord = await getAuth().getUser(ownerUidOf(userid, userData));
-        email = userRecord.email;
-      } catch (e) {
-        return res.status(404).json({ error: "No Firebase user for this id." });
+      // The record's own email (copied from the Firebase account by
+      // `mesh-cli backfill-email`) first; while Firebase is still configured, a
+      // record without one falls back to the account, read live. An operator's id
+      // (`<uid>@yundera.com`) is not one of our accounts and answers 404: the
+      // operator gives its boxes their email itself. A key owner has none either:
+      // its box asked the email at install.
+      let email: string | undefined = typeof userData.email === "string" && userData.email ? userData.email : undefined;
+      if (!email) {
+        if (!firebaseReady()) {
+          return res.status(404).json({ error: "No email on file for this user." });
+        }
+        try {
+          const userRecord = await getAuth().getUser(ownerUidOf(userid, userData));
+          email = userRecord.email;
+        } catch (e) {
+          return res.status(404).json({ error: "No Firebase user for this id." });
+        }
       }
       if (!email) {
         return res.status(404).json({ error: "No email on file for this user." });

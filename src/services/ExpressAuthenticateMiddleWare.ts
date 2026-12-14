@@ -1,6 +1,7 @@
 // Authentication middleware
 import { getAuth } from "firebase-admin/auth";
 import type { Request, Response, NextFunction } from "express";
+import { firebaseReady } from "../firebase/firebaseIntegration.js";
 
 export interface AuthUserRequest extends Request {
   user?: {
@@ -60,7 +61,11 @@ export const authenticate = async (
       return next();
     }
 
-    // Fall back to Firebase authentication
+    // Fall back to Firebase authentication: none when the backend runs without Firebase
+    if (!firebaseReady()) {
+      logAuthFailure(req, 'firebase_off');
+      return res.status(401).json({ error: "Unauthorized" });
+    }
     const idToken = authHeader.split("Bearer ")[1];
 
     try {

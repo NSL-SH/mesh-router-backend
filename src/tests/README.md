@@ -60,6 +60,20 @@ docker compose exec mesh-router-backend pnpm test
 
 Needs Redis and the Firebase test project, like `api.spec.ts`.
 
+### Cutover kit (`cutover.spec.ts`)
+
+`GET /user/email` answering from the record's `email`, and the MongoDB → Firestore mirror
+(`store/MongoMirror.ts`, the way back from `STORE=mongo`): full sync, an empty MongoDB never
+emptying Firestore, live inserts / updates / deletes, catching up after a restart. The mirror runs
+between two test collections (`nsl-router-mirror-test` on both sides), never `nsl-router`.
+Change streams need a replica set:
+
+```bash
+docker run -d --name store-mongo -p 127.0.0.1:27018:27017 mongo:8.0 --replSet rs0
+docker exec store-mongo mongosh --eval 'rs.initiate()'
+pnpm build && STORE=mongo MONGO_URL='mongodb://127.0.0.1:27018/?directConnection=true' MONGO_DB=store-test npx mocha --exit dist/tests/cutover.spec.js
+```
+
 ### Store mirror (`store-mirror.spec.ts`)
 
 Firestore ↔ MongoDB conversions (no services), then `STORE=mongo` reads and writes (Firestore's
