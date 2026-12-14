@@ -65,7 +65,7 @@ Expected response:
 **Purpose:** Verify the `/domains/active` endpoint works with no active domains.
 
 ```bash
-curl -s http://localhost:8192/domains/active | jq .
+curl -s -H "Authorization: Bearer $SERVICE_API_KEY" http://localhost:8192/domains/active | jq .
 ```
 
 **Expected Response:**
@@ -246,7 +246,7 @@ docker exec mesh-router-redis redis-cli ZADD domains:activity $(date +%s%3N) "te
 **Step 2: Query active domains**
 
 ```bash
-curl -s http://localhost:8192/domains/active | jq .
+curl -s -H "Authorization: Bearer $SERVICE_API_KEY" http://localhost:8192/domains/active | jq .
 ```
 
 **Expected Response:**

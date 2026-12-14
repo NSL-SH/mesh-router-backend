@@ -85,7 +85,7 @@ Response includes both accepted and rejected routes:
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| GET | `/domains/active` | Public | List all active domains (with recent route activity); operators: `mesh-cli domains [--json]` |
+| GET | `/domains/active` | SERVICE_API_KEY | List all active domains (with recent route activity): owner ids, box IPs, DNS. Operators: `mesh-cli domains [--json]` |
 | POST | `/admin/cleanup` | SERVICE_API_KEY | Manually trigger inactive domain cleanup (operators: `mesh-cli cleanup [--apply]`) |
 
 ### Certificate Authority (Private PKI)

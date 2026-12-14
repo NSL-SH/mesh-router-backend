@@ -560,8 +560,10 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
    * GET /domains/active
    * List all active domains (domains with route activity within INACTIVE_DOMAIN_DAYS).
    * Returns full domain info: online status, routes, time remaining before release.
+   * Service key only: it lists every owner id, box IP and DNS state. Operators use
+   * `mesh-cli domains` (the admin page's Domains screen) instead.
    */
-  router.get('/domains/active', async (req, res) => {
+  router.get('/domains/active', authenticateService, async (req, res) => {
     try {
       return res.status(200).json(await listActiveDomains());
     } catch (error) {
