@@ -24,6 +24,7 @@ import {recordReport, getSignedList, touchBox, takeReportSlot, MAX_GUARD_ALERTS_
 import { getAuth } from "firebase-admin/auth";
 import { firebaseReady } from "../firebase/firebaseIntegration.js";
 import {ownerRoutes} from "./OwnerAPI.js";
+import {dnsSummary, listActiveDomains} from "./DomainActivity.js";
 
 /**
  * Logs authentication failures with relevant context for security monitoring.
@@ -40,29 +41,6 @@ function logAuthFailure(req: Request, reason: string, context: Record<string, un
     path: req.path,
     ...context,
   });
-}
-
-/**
- * What our nameservers do for a user (the `dns` block of /resolve/v2 and /domains/active),
- * or undefined when user zones are off. `live` = the parent zone delegates to us;
- * `delegated` is the same value, kept for the clients that read the older field.
- */
-async function dnsSummary(uid: string, data: NSLRouterData, routes: Route[] | null) {
-  if (!isUserZonesEnabled()) return undefined;
-  const view = await viewUser({ uid, label: data.domainName, dns: data.dns }, routes);
-  return {
-    delegated: !!data.dns?.live,
-    live: !!data.dns?.live,
-    force: data.dns?.force ?? "auto",
-    hostForce: data.dns?.hostForce ?? {},
-    answer: view.answer.kind,
-    reason: view.answer.reason,
-    // the addresses the user's names answer right now (its gateways, or the box; every
-    // configured gateway while the zone is dormant or pending): what a handover check
-    // (install.sh, the orchestrator) must find serving a trusted certificate
-    answerIps: data.dns?.live ? view.answer.ips : getDnsGatewayIps(),
-    certNotAfter: view.probe?.cert === "trusted" ? view.probe.notAfter ?? null : null,
-  };
 }
 
 /**
@@ -585,81 +563,7 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
    */
   router.get('/domains/active', async (req, res) => {
     try {
-      const inactiveDays = getInactiveDomainDays();
-      const onlineThresholdSeconds = 660; // matches checkOnlineStatus threshold
-      const now = Date.now();
-      const releaseCutoffMs = inactiveDays * 24 * 60 * 60 * 1000;
-
-      // Get active user IDs from Redis
-      const activeUserIds = await getActiveUserIds(inactiveDays);
-
-      const online: Array<Record<string, unknown>> = [];
-      const offline: Array<Record<string, unknown>> = [];
-
-      for (const userId of activeUserIds) {
-        try {
-          const userData = await getUserDomain(userId);
-          if (!userData || !userData.domainName) continue;
-
-          const activityTs = await getActivityTimestamp(userId);
-          const lastRouteRegistration = activityTs
-            ? new Date(activityTs).toISOString()
-            : userData.lastRouteRegistration || null;
-
-          const routes = await getRoutes(userId);
-          const routesTtl = await getRoutesTTL(userId);
-
-          // Online = route registration within threshold
-          const lastRegMs = lastRouteRegistration ? new Date(lastRouteRegistration).getTime() : 0;
-          const secondsSinceLastReg = (now - lastRegMs) / 1000;
-          const isOnline = lastRouteRegistration !== null && secondsSinceLastReg <= onlineThresholdSeconds;
-
-          // Time remaining before domain release (based on inactiveDays from last activity)
-          const activityAgeMs = lastRegMs > 0 ? now - lastRegMs : releaseCutoffMs;
-          const remainingMs = Math.max(0, releaseCutoffMs - activityAgeMs);
-          const remainingDays = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
-          const remainingHours = Math.floor((remainingMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
-
-          const entry = {
-            userId,
-            domainName: userData.domainName,
-            domain: `${userData.domainName}.${getServerDomain()}`,
-            online: isOnline,
-            lastRouteRegistration,
-            routesTtl,
-            routeCount: routes?.length || 0,
-            routes: routes || [],
-            releaseIn: remainingDays > 0
-              ? `${remainingDays}d ${remainingHours}h`
-              : `${remainingHours}h`,
-            releaseInMs: remainingMs,
-            ...(isUserZonesEnabled() ? { dns: await dnsSummary(userId, userData, routes) } : {}),
-          };
-
-          if (isOnline) {
-            online.push(entry);
-          } else {
-            offline.push(entry);
-          }
-        } catch (error) {
-          console.error(`Error fetching domain for user ${userId}:`, error);
-        }
-      }
-
-      // Sort: online by domain name, offline by release time (soonest first)
-      online.sort((a, b) => String(a.domainName).localeCompare(String(b.domainName)));
-      offline.sort((a, b) => Number(a.releaseInMs) - Number(b.releaseInMs));
-
-      return res.status(200).json({
-        online,
-        offline,
-        summary: {
-          total: online.length + offline.length,
-          online: online.length,
-          offline: offline.length,
-          inactiveDays,
-        },
-      });
+      return res.status(200).json(await listActiveDomains());
     } catch (error) {
       console.error("Error in GET /domains/active", error);
       return res.status(500).json({ error: error.toString() });

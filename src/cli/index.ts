@@ -21,6 +21,7 @@ import { main as storeDiff } from "../scripts/store-diff.js";
 import { main as backfillEmail } from "../scripts/backfill-email.js";
 import { main as cleanup } from "../scripts/cleanup.js";
 import { main as cutoverCheck } from "../scripts/cutover-check.js";
+import { main as domains } from "../scripts/domains.js";
 
 type Command = {
   name: string;
@@ -29,6 +30,11 @@ type Command = {
 };
 
 const COMMANDS: Command[] = [
+  {
+    name: "domains",
+    description: "Active domains (routes within INACTIVE_DOMAIN_DAYS): online, last seen, routes, release in, dns. [--json].",
+    run: domains,
+  },
   {
     name: "summary",
     description: "Global headline: distinct active users + top apps. [--date YYYY-MM-DD] [--days N] [--json].",
