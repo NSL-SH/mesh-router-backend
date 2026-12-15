@@ -45,3 +45,13 @@ export function logDomainAssigned(domainName: string, userId: string): void {
 export function logDomainReleased(domainName: string, userId: string, inactiveDays: number): void {
   appendLogEntry(`RELEASED ${domainName} from ${userId} (inactive ${inactiveDays} days)`);
 }
+
+/**
+ * Logs a release an operator ran ahead of the nightly cleanup (`mesh-cli release`).
+ * @param domainName - The domain name that was released
+ * @param userId - The user ID that owned the domain
+ * @param inactiveDays - Whole days since the box last registered routes
+ */
+export function logDomainReleasedNow(domainName: string, userId: string, inactiveDays: number): void {
+  appendLogEntry(`RELEASED ${domainName} from ${userId} (released now by an operator, inactive ${inactiveDays} days)`);
+}

@@ -17,6 +17,7 @@ import { main as dns } from "../scripts/dns.js";
 import { main as guard } from "../scripts/guard.js";
 import { main as cleanup } from "../scripts/cleanup.js";
 import { main as domains } from "../scripts/domains.js";
+import { main as release } from "../scripts/release.js";
 
 type Command = {
   name: string;
@@ -59,6 +60,11 @@ const COMMANDS: Command[] = [
     name: "cleanup",
     description: "Release the names of owners inactive for INACTIVE_DOMAIN_DAYS. Dry-run unless --apply. [--json].",
     run: cleanup,
+  },
+  {
+    name: "release",
+    description: "Release one offline name now, ahead of the nightly cleanup: <name>. Dry-run unless --apply. [--json].",
+    run: release,
   },
 ];
 

@@ -281,6 +281,7 @@ The system tracks domain activity and automatically cleans up inactive domains:
 - **Active Domains**: `GET /domains/active` returns domains with activity within `INACTIVE_DOMAIN_DAYS` (default: 30 days).
 - **Automatic Cleanup**: A cron job runs on `CLEANUP_CRON_SCHEDULE` (default: 3 AM daily) to release inactive domains.
 - **Manual Cleanup**: `POST /admin/cleanup` triggers cleanup manually (requires `SERVICE_API_KEY` auth).
+- **Release one name now**: `mesh-cli release <name> [--apply] [--json]` releases one *offline* name without waiting for the end of its `INACTIVE_DOMAIN_DAYS` countdown (same steps as the cleanup, plus its stale routes). Dry-run unless `--apply`; a name whose box registered routes in the last 11 minutes is refused. The admin page's Domains screen runs it as "Release now…".
 - **Audit Log**: Domain assignments and releases are logged to `DOMAIN_LOG_PATH`.
 
 **Cleanup Process:**
