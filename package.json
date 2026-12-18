@@ -10,7 +10,6 @@
     "build": "tsc",
     "start": "tsc-watch --onSuccess \"node ./dist\"",
     "test": "tsc && mocha dist/**/*.spec.js",
-    "lint": "eslint src --ext ts",
     "build:cli": "node scripts-build/build-cli.mjs"
   },
   "dependencies": {
@@ -43,7 +42,6 @@
     "chai": "^5.2.0",
     "concurrently": "^9.2.1",
     "esbuild": "^0.28.2",
-    "eslint": "9.39.2",
     "mocha": "11.7.5",
     "supertest": "7.2.2",
     "tsc-watch": "^6.2.1"

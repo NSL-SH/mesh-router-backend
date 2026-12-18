@@ -37,10 +37,6 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Run linter
-        run: pnpm lint
-        continue-on-error: true
-
   build:
     runs-on: ubuntu-latest
     needs: test

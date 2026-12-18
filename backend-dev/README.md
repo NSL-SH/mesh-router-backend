@@ -154,9 +154,6 @@ pnpm build
 
 # Run tests
 pnpm test
-
-# Lint
-pnpm lint
 ```
 
 ## API Endpoints
