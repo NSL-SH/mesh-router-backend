@@ -54,8 +54,9 @@ docker compose exec mesh-router-backend pnpm test
 
 | Endpoint | Tests |
 |----------|-------|
-| `POST /owner/v1/claim` | Claim under the key-derived id, PROVIDER_STR works on it, replay 409, same key + name no-op, taken name 409, wrong key 401, other server 400, stale ts 401, PROVIDER_STR refused |
-| `POST /owner/v1/rotate` | Old PROVIDER_STR stops verifying and the new one works, new key must co-sign, dashboard (legacy) owners can rotate |
+| `POST /owner/v1/claim` | Claim under a new random id, PROVIDER_STR works on it, replay 409, same key + name no-op under the same id, second name for a key 409, taken name 409, wrong key 401, other server 400, stale ts 401, PROVIDER_STR refused |
+| `GET /owner/v1/key/:pubkey` | Finds the id and name of a key, unknown key = empty list, malformed key 400 |
+| `POST /owner/v1/rotate` | Old PROVIDER_STR stops verifying and the new one works, the id stays and the new key finds it, new key held by another owner 409, new key must co-sign, dashboard (legacy) owners can rotate |
 | `POST /owner/v1/release` | Name freed, wrong key 401 |
 
 Needs Redis and MongoDB, like `api.spec.ts`.

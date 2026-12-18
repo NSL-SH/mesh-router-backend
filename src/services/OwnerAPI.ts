@@ -1,9 +1,12 @@
+import { randomBytes } from "node:crypto";
 import express, { type Request, type Response } from "express";
+import { base36 } from "multiformats/bases/base36";
 import { verifySignature } from "../library/KeyLib.js";
 import {
   OWNER_MAX_PAYLOAD_BYTES, OWNER_MAX_SKEW_SECONDS, OWNER_PROTOCOL_VERSION,
-  ownerIdFor, type OwnerAction, type OwnerPayload, type OwnerRequest,
+  type OwnerAction, type OwnerPayload, type OwnerRequest,
 } from "../library/OwnerMessage.js";
+import { findByPublicKey } from "../store/NslRouterStore.js";
 import { getServerDomain } from "../configuration/config.js";
 import { getRedisClient } from "../redis/redisClient.js";
 import { checkDomainAvailability, clearDomainAssignment, getUserDomain, updateUserDomain } from "./Domain.js";
@@ -16,6 +19,11 @@ import { logDomainAssigned } from "./DomainLogger.js";
  *   POST /owner/v1/claim    a new owner takes a free name; signed by the key it registers
  *   POST /owner/v1/rotate   new owner key; signed by the current key (sig) and the new one (sig2)
  *   POST /owner/v1/release  give the name up; signed by the current key
+ *   GET  /owner/v1/key/:pubkey  the owner ids (and names) a public key holds; unsigned
+ *
+ * The owner id of a claimed domain is random (newOwnerId), opaque like every other id:
+ * nothing derives it from the key, so a rotation keeps it without breaking anything. The
+ * way from a key to its id is the lookup above (the CLI and the installer use it).
  *
  * rotate and release work for every owner, including the dashboard's (the key stored for
  * the userid signs). A PROVIDER_STR (a signature over the bare userid) is never accepted:
@@ -68,6 +76,14 @@ async function useNonce(nonce: string): Promise<void> {
   if (ok !== "OK") throw new OwnerError(409, "Request already used (replay).");
 }
 
+/** A new owner id: 128 random bits, multibase base36 ("k" + about 25 characters), URL- and id-safe. */
+export function newOwnerId(): string {
+  return base36.encode(randomBytes(16));
+}
+
+/** Base36 multibase, as KeyLib writes keys; bounds a lookup's input. */
+const PUBKEY_RE = /^k[0-9a-z]{20,80}$/;
+
 /** The stored key of `userid` signs `req`; returns the stored document. */
 async function verifyStoredOwner(req: OwnerRequest, p: OwnerPayload) {
   if (typeof p.userid !== "string" || !p.userid) throw new OwnerError(400, "Missing userid.");
@@ -85,18 +101,19 @@ async function claim(body: unknown) {
   if (!(await safeVerify(p.pubkey, req.sig, req.payload))) throw new OwnerError(401, "Invalid signature.");
   await useNonce(p.nonce);
 
-  const userid = ownerIdFor(p.pubkey);
-  const existing = await getUserDomain(userid);
-  if (existing?.domainName) {
+  // one name per key: a document already holding this key is this owner's
+  const held = (await findByPublicKey(p.pubkey)).find((d) => d.data.domainName);
+  if (held) {
     // a re-run of the same install: same key, same name = nothing to do
-    if (existing.domainName === domain && existing.publicKey === p.pubkey) {
-      return { status: 200, body: { userid, domainName: domain, serverDomain: getServerDomain(), created: false } };
+    if (held.data.domainName === domain) {
+      return { status: 200, body: { userid: held.id, domainName: domain, serverDomain: getServerDomain(), created: false } };
     }
     throw new OwnerError(409, "This key already owns a domain.");
   }
   const availability = await checkDomainAvailability(domain);
   if (!availability.available) throw new OwnerError(409, availability.message);
 
+  const userid = newOwnerId();
   await updateUserDomain(userid, {
     domainName: domain,
     serverDomain: getServerDomain(),
@@ -115,6 +132,10 @@ async function rotate(body: unknown) {
   await verifyStoredOwner(req, p);
   // proof the new key is held: a typo'd key would lock the owner out
   if (!(await safeVerify(p.newPubkey, req.sig2, req.payload))) throw new OwnerError(401, "Invalid sig2.");
+  // keeps the key → owner lookup unambiguous
+  if ((await findByPublicKey(p.newPubkey)).some((d) => d.id !== p.userid)) {
+    throw new OwnerError(409, "The new key already belongs to another owner.");
+  }
   await useNonce(p.nonce);
 
   await updateUserDomain(p.userid as string, { publicKey: p.newPubkey, lastupdate: new Date().toISOString() });
@@ -150,7 +171,24 @@ function handle(fn: (body: unknown) => Promise<{ status: number; body: unknown }
   };
 }
 
+/** The owner ids holding `pubkey`: what lets a key find its id (the id is not derived from it). */
+async function lookupByKey(req: Request, res: Response) {
+  const pubkey = String(req.params.pubkey ?? "");
+  if (!PUBKEY_RE.test(pubkey)) return res.status(400).json({ error: "Not a public key (base36, k…)." });
+  try {
+    const owners = (await findByPublicKey(pubkey)).map((d) => ({
+      userid: d.id,
+      ...(d.data.domainName ? { domainName: d.data.domainName } : {}),
+    }));
+    return res.status(200).json({ serverDomain: getServerDomain(), owners });
+  } catch (e) {
+    console.error("Error in GET /owner/v1/key", e);
+    return res.status(500).json({ error: "Internal error." });
+  }
+}
+
 export function ownerRoutes(router: express.Router): void {
+  router.get("/owner/v1/key/:pubkey", lookupByKey);
   router.post("/owner/v1/claim", handle(claim, "claim"));
   router.post("/owner/v1/rotate", handle(rotate, "rotate"));
   router.post("/owner/v1/release", handle(release, "release"));

@@ -8,7 +8,8 @@ Auth `users` / `permissions` collections, which this backend no longer reads.
 
 ### nsl-router (`_id` = ownerId)
 Domain registration data. The type is `NSLRouterData` (`src/DataBaseDTO/DataBaseNSLRouter.ts`), which wins over this list.
-The document id is an opaque owner id (`<uid>@yundera.com` for Yundera, one per box with multi-PCS), never a
+The document id is an opaque owner id (`<uid>@yundera.com` for Yundera, one per box with multi-PCS; a random
+`k…` id for a key-claimed name, found from its key by `publicKey`; a 2.x Firebase uid for older records), never a
 uid itself — read the owner through `ownerUidOf()` (`services/DomainOwner.ts`).
 - `domainName`: string - User's chosen subdomain
 - `serverDomain`: string - Server domain suffix (e.g., nsl.sh) - informational only

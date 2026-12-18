@@ -6,7 +6,7 @@ import {
   TEST_SERVER_DOMAIN, createTestUser, deleteTestUser, generateTestUserId, getTestUserData,
 } from "./test-helpers.js";
 import { generateKeyPair, sign } from "../library/KeyLib.js";
-import { buildOwnerPayload, ownerIdFor } from "../library/OwnerMessage.js";
+import { buildOwnerPayload } from "../library/OwnerMessage.js";
 
 /**
  * Owner API (services/OwnerAPI.ts). Like api.spec.ts it needs Redis and MongoDB:
@@ -31,19 +31,20 @@ describe("Owner API", () => {
 
   async function claimNew(domain = generateTestUserId()) {
     const k = await generateKeyPair();
-    const userid = ownerIdFor(k.pub);
-    created.push(userid);
     const body = await signed(k.priv, { action: "claim", server: TEST_SERVER_DOMAIN, domain, pubkey: k.pub });
     const res = await request(app).post("/owner/v1/claim").send(body);
+    const userid: string = res.body?.userid;
+    if (userid) created.push(userid);
     return { k, userid, domain, body, res };
   }
 
   describe("claim", () => {
-    it("claims a free name under the id derived from the key", async () => {
+    it("claims a free name under a new random id", async () => {
       const { res, userid, domain, k } = await claimNew();
       expect(res.status).to.equal(201);
       expect(res.body).to.include({ userid, domainName: domain, serverDomain: TEST_SERVER_DOMAIN, created: true });
-      expect(userid).to.match(/^k[0-9a-z]{24}$/);
+      expect(userid).to.match(/^k[0-9a-z]{20,26}$/);
+      expect((await claimNew()).userid).to.not.equal(userid);
       const doc = await getTestUserData(userid);
       expect(doc).to.include({ domainName: domain, publicKey: k.pub, claimedVia: "owner-api" });
     });
@@ -60,12 +61,19 @@ describe("Owner API", () => {
       expect(again.status).to.equal(409);
     });
 
-    it("same key, same name, fresh request = 200 no-op", async () => {
-      const { k, domain } = await claimNew();
+    it("same key, same name, fresh request = 200 no-op under the same id", async () => {
+      const { k, domain, userid } = await claimNew();
       const body = await signed(k.priv, { action: "claim", server: TEST_SERVER_DOMAIN, domain, pubkey: k.pub });
       const res = await request(app).post("/owner/v1/claim").send(body);
       expect(res.status).to.equal(200);
-      expect(res.body.created).to.equal(false);
+      expect(res.body).to.include({ created: false, userid });
+    });
+
+    it("one name per key: the same key cannot claim a second name", async () => {
+      const { k } = await claimNew();
+      const body = await signed(k.priv, { action: "claim", server: TEST_SERVER_DOMAIN, domain: generateTestUserId(), pubkey: k.pub });
+      const res = await request(app).post("/owner/v1/claim").send(body);
+      expect(res.status).to.equal(409);
     });
 
     it("refuses a name already taken", async () => {
@@ -98,6 +106,21 @@ describe("Owner API", () => {
     });
   });
 
+  describe("lookup by key", () => {
+    it("finds the owner id and name a key holds", async () => {
+      const { k, userid, domain } = await claimNew();
+      const res = await request(app).get(`/owner/v1/key/${k.pub}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.owners).to.deep.equal([{ userid, domainName: domain }]);
+    });
+
+    it("an unknown key holds nothing; garbage is refused", async () => {
+      const k = await generateKeyPair();
+      expect((await request(app).get(`/owner/v1/key/${k.pub}`)).body.owners).to.deep.equal([]);
+      expect((await request(app).get("/owner/v1/key/not-a-key")).status).to.equal(400);
+    });
+  });
+
   describe("rotate", () => {
     it("moves the owner to a new key; the old PROVIDER_STR stops verifying, the new one works", async () => {
       const { k, userid } = await claimNew();
@@ -111,6 +134,17 @@ describe("Owner API", () => {
       expect(oldStr.body.valid).to.equal(false);
       const newStr = await request(app).get(`/verify/${userid}/${await sign(next.priv, userid)}`);
       expect(newStr.body.domainName).to.be.a("string");
+
+      // the id stays; the new key finds it, the old one finds nothing
+      expect((await request(app).get(`/owner/v1/key/${next.pub}`)).body.owners[0].userid).to.equal(userid);
+      expect((await request(app).get(`/owner/v1/key/${k.pub}`)).body.owners).to.deep.equal([]);
+    });
+
+    it("refuses a new key that another owner already holds", async () => {
+      const a = await claimNew();
+      const b = await claimNew();
+      const body = await signed(a.k.priv, { action: "rotate", server: TEST_SERVER_DOMAIN, userid: a.userid, newPubkey: b.k.pub }, b.k.priv);
+      expect((await request(app).post("/owner/v1/rotate").send(body)).status).to.equal(409);
     });
 
     it("needs the new key's signature too", async () => {

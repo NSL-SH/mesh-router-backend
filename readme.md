@@ -13,6 +13,9 @@ Express.js API for Mesh Router domain management and route resolution. Handles u
 | POST | `/domain` | Service key | Register or update domain |
 | DELETE | `/domain` | Service key | Delete user's domain |
 | GET | `/verify/:userid/:sig` | Public | Verify domain ownership via Ed25519 signature |
+| POST | `/owner/v1/claim` | Owner key (signed payload) | A new owner takes a free name under a **random** owner id, returned in the answer (one name per key; same key + same name again = 200 no-op) |
+| POST | `/owner/v1/rotate` / `/owner/v1/release` | Owner key (signed payload) | New owner key (the id stays) / give the name up |
+| GET | `/owner/v1/key/:pubkey` | Public | `{serverDomain, owners: [{userid, domainName?}]}`: the owner ids a public key holds. Ids are not derived from keys, so this is how a key finds its id (`nsl` CLI, installer) |
 | GET | `/user/email/:userid/:sig` | Ed25519 Signature | The owner's email (box self-check `ensure-email-synced.sh`): the record's `email` (copied from the 2.x Firebase accounts; 404 without one). An operator's id (`<uid>@yundera.com`) and a key owner have none and answer 404; operator boxes run `EMAIL_SYNC=false`, key owners gave their email at install |
 
 ### Routes v2 API (Redis-backed)

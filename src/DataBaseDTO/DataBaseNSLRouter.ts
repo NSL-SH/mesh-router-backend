@@ -66,7 +66,7 @@ export interface NSLRouterData {
     // Mail forwarding; absent = off
     mail?: NSLRouterMail;
 
-    // "owner-api": claimed with an owner key (OwnerAPI.ts), the id is ownerIdFor(first key);
+    // "owner-api": claimed with an owner key (OwnerAPI.ts), the id is random (OwnerAPI.ts newOwnerId);
     // absent: created by the dashboard / an operator
     claimedVia?: "owner-api";
 

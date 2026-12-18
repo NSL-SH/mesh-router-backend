@@ -1,5 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
-import { base36 } from "multiformats/bases/base36";
+import { randomBytes } from "node:crypto";
 
 /**
  * The owner-key protocol (epic: nsl.sh without accounts), shared by the backend
@@ -46,16 +45,6 @@ export interface OwnerRequest {
   payload: string;
   sig: string;
   sig2?: string;
-}
-
-/**
- * The owner id of a key-claimed domain: derived from the public key that claimed it and
- * kept for life (a key rotation does not change it). Multibase base36 of sha256(pubkey),
- * so it starts with "k"; 25 characters, URL- and document-id-safe.
- */
-export function ownerIdFor(pubkeyBase36: string): string {
-  const digest = createHash("sha256").update(base36.decode(pubkeyBase36)).digest();
-  return base36.encode(digest).slice(0, 25);
 }
 
 /** The payload text to sign: keys sorted, undefined dropped, ts and nonce filled in. */

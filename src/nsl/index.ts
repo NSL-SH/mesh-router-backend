@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import QRCode from "qrcode";
 import { sign } from "../library/KeyLib.js";
-import { buildOwnerPayload, ownerIdFor, type OwnerAction } from "../library/OwnerMessage.js";
+import { buildOwnerPayload, type OwnerAction } from "../library/OwnerMessage.js";
 import { newOwnerKey, parseOwnerSecret, type OwnerKey } from "./keys.js";
 
 type Args = { positional: string[]; flags: Map<string, string | true> };
@@ -118,15 +118,35 @@ function out(args: Args, json: unknown, human: () => void): void {
 
 const providerStr = (base: string, userid: string, sig: string) => `${base},${userid},${sig}`;
 
+type Owner = { userid: string; domainName?: string };
+
+/** The owner ids holding this key, from the backend (an id is random, not derived from the key). */
+async function ownersOf(base: string, pubkey: string): Promise<Owner[]> {
+  const { status, body } = await api(base, `/owner/v1/key/${pubkey}`);
+  if (status !== 200 || !Array.isArray(body?.owners)) {
+    throw new Error(`${base} could not look the key up (${status}): ${body?.error ?? "is the backend 3.2.0 or newer?"}`);
+  }
+  return body.owners;
+}
+
+/** --userid, else the one owner id the backend knows for this key. */
+async function useridFor(a: Args, base: string, key: OwnerKey): Promise<string> {
+  const given = flag(a, "userid");
+  if (given) return given;
+  const owners = await ownersOf(base, key.pub);
+  if (owners.length === 1) return owners[0].userid;
+  if (!owners.length) throw new Error("this key owns nothing on this backend (pass --userid <id> if you know it).");
+  throw new Error(`this key holds several owner ids (${owners.map((o) => o.userid).join(", ")}): pass --userid <id>.`);
+}
+
 const COMMANDS: Record<string, { usage: string; run: (a: Args) => Promise<void> }> = {
   keygen: {
     usage: "keygen [--json] [--quiet]          new owner key: shows the 24 words + QR",
     async run(a) {
       const key = await newOwnerKey();
       if (!a.flags.has("quiet")) await showWords(key);
-      out(a, { words: key.words, pubkey: key.pub, userid: ownerIdFor(key.pub) }, () => {
+      out(a, { words: key.words, pubkey: key.pub }, () => {
         say(`  public key: ${key.pub}`);
-        say(`  owner id:   ${ownerIdFor(key.pub)} (once claimed)`);
       });
     },
   },
@@ -137,12 +157,15 @@ const COMMANDS: Record<string, { usage: string; run: (a: Args) => Promise<void> 
     },
   },
   recover: {
-    usage: "recover [--json]                    key on stdin -> public key and owner id",
+    usage: "recover [--backend <url>] [--json]  key on stdin -> public key; with --backend, the owner ids and names it holds",
     async run(a) {
       const key = await readSecret();
-      out(a, { pubkey: key.pub, userid: ownerIdFor(key.pub) }, () => {
+      const owners = a.flags.has("backend") ? await ownersOf(apiBase(a), key.pub) : undefined;
+      out(a, { pubkey: key.pub, ...(owners ? { owners } : {}) }, () => {
         say(`public key: ${key.pub}`);
-        say(`owner id if this key claimed its domain: ${ownerIdFor(key.pub)}`);
+        if (!owners) return;
+        if (!owners.length) say("owns nothing on this backend");
+        for (const o of owners) say(`owner id ${o.userid}${o.domainName ? `: ${o.domainName}` : " (no name)"}`);
       });
     },
   },
@@ -174,7 +197,7 @@ const COMMANDS: Record<string, { usage: string; run: (a: Args) => Promise<void> 
     async run(a) {
       const base = apiBase(a);
       const key = await readSecret();
-      const userid = flag(a, "userid") ?? ownerIdFor(key.pub);
+      const userid = await useridFor(a, base, key);
       process.stdout.write(providerStr(base, userid, await sign(key.priv, userid)) + "\n");
     },
   },
@@ -183,7 +206,7 @@ const COMMANDS: Record<string, { usage: string; run: (a: Args) => Promise<void> 
     async run(a) {
       const base = apiBase(a);
       const current = await readSecret("Current owner key (24 words): ");
-      const userid = flag(a, "userid") ?? ownerIdFor(current.pub);
+      const userid = await useridFor(a, base, current);
       const next = await newOwnerKey();
       // shown BEFORE the server switches: once it has, these words are the only way back in
       if (!a.flags.has("quiet")) await showWords(next);
@@ -202,7 +225,7 @@ const COMMANDS: Record<string, { usage: string; run: (a: Args) => Promise<void> 
       if (!a.flags.has("yes")) throw new Error("release frees your domain for anyone to take: pass --yes to confirm.");
       const base = apiBase(a);
       const key = await readSecret();
-      const r = await ownerCall(base, "release", key, { userid: flag(a, "userid") ?? ownerIdFor(key.pub) });
+      const r = await ownerCall(base, "release", key, { userid: await useridFor(a, base, key) });
       out(a, r, () => say(`released: ${r.released}`));
     },
   },

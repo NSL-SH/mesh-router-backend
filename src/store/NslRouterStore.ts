@@ -55,6 +55,12 @@ export async function findByDomainName(domainName: string): Promise<StoredDoc | 
   return doc ? { id: doc._id, data: fromMongo(doc) } : null;
 }
 
+/** The documents whose stored owner key is `publicKey` (OwnerAPI.ts: one per key-claimed domain). */
+export async function findByPublicKey(publicKey: string): Promise<StoredDoc[]> {
+  const docs = await (await nslRouterCollection()).find({ publicKey }).toArray();
+  return docs.map((d) => ({ id: d._id, data: fromMongo(d) }));
+}
+
 /** Every document. */
 export async function findAll(): Promise<StoredDoc[]> {
   const docs = await (await nslRouterCollection()).find({}).toArray();

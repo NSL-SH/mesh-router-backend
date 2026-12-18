@@ -92,6 +92,7 @@ async function ensureIndexes(database: Db): Promise<void> {
   }
   await col.createIndex({ "dns.live": 1 });
   await col.createIndex({ "mail.confirmHash": 1 }, { sparse: true });
+  await col.createIndex({ publicKey: 1 }, { sparse: true });
 }
 
 export async function closeMongo(): Promise<void> {
