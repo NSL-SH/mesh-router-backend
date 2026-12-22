@@ -17,7 +17,8 @@ import {hopName, acceptsProxyProtocol, setProxyProtocol} from "./HopNames.js";
 import {getDnsHealth, httpStatusFor} from "./DnsHealth.js";
 import {NSLRouterData} from "../DataBaseDTO/DataBaseNSLRouter.js";
 import {acmeLabelFromFqdn, addAcmeTxt, isAcmeTxtValue, removeAcmeTxt, takeAcmeUpdate, isApexAcmeFqdn, APEX_ACME_LABEL, gatewayRateKey} from "./AcmeDns.js";
-import {verifyEmailCredential, sendUserEmail, EmailError, EmailSendRequest} from "./Email.js";
+import {verifyEmailCredential, sendUserEmail, EmailError, EmailIdentity, EmailSendRequest} from "./Email.js";
+import {emailBody} from "./EmailBody.js";
 import {MAX_INBOUND_BYTES, tokenMatches, readInboundForm, handleInbound, inboundDeps} from "./InboundMail.js";
 import {UserMailError, forwardView, setForward, clearForward, confirmForward, suppressionReason, confirmPage} from "./UserMail.js";
 import {recordReport, getSignedList, touchBox, takeReportSlot, MAX_GUARD_ALERTS_PER_REPORT} from "./Guard.js";
@@ -689,31 +690,36 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
    * (e.g. vaultwarden.john@nsl.sh) — the caller cannot influence the identity part,
    * so a user can never send mail as another user.
    */
-  router.post('/email/send', async (req, res) => {
+  // Authenticates before the body is read: this route takes far larger bodies than the others.
+  const authenticateEmail: express.RequestHandler = async (req, res, next) => {
+    const match = (req.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+      res.status(401).json({ error: "Missing or malformed Authorization header." });
+      return;
+    }
     try {
-      const authHeader = req.get('authorization') || '';
-      const match = authHeader.match(/^Bearer\s+(.+)$/i);
-      if (!match) {
-        return res.status(401).json({ error: "Missing or malformed Authorization header." });
+      // Establish identity at the verification step (never trust a caller-supplied userid).
+      res.locals.emailIdentity = await verifyEmailCredential(match[1].trim());
+    } catch (e) {
+      if (e instanceof EmailError) {
+        logAuthFailure(req, 'invalid_email_credential', { endpoint: 'email_send' });
+        res.status(e.status).json({ error: e.message });
+        return;
       }
-      const credential = match[1].trim();
+      console.error("Error in POST /email/send", e);
+      res.status(500).json({ error: e.toString() });
+      return;
+    }
+    next();
+  };
 
+  router.post('/email/send', authenticateEmail, emailBody, async (req, res) => {
+    try {
       const body = req.body as EmailSendRequest;
       if (!body || !body.to || !body.subject || !body.text || !body.appName) {
         return res.status(400).json({ error: "Missing required fields: to, subject, text, appName." });
       }
-
-      // Establish identity at the verification step (never trust a caller-supplied userid).
-      let identity;
-      try {
-        identity = await verifyEmailCredential(credential);
-      } catch (e) {
-        if (e instanceof EmailError) {
-          logAuthFailure(req, 'invalid_email_credential', { endpoint: 'email_send' });
-          return res.status(e.status).json({ error: e.message });
-        }
-        throw e;
-      }
+      const identity = res.locals.emailIdentity as EmailIdentity;
 
       try {
         const { from, skipped } = await sendUserEmail(identity, body);

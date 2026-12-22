@@ -1,5 +1,6 @@
 import cors from "cors";
 import express from "express";
+import { jsonExceptEmail } from "../services/EmailBody.js";
 import { routerAPI } from "../services/RouterAPI.js";
 
 // Set test environment variables
@@ -11,7 +12,7 @@ process.env.REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
  */
 export function createTestApp(): express.Application {
   const app = express();
-  app.use(express.json());
+  app.use(jsonExceptEmail());
   app.use(cors());
 
   // The test routes point at unreachable IPs: accept them without the live probe

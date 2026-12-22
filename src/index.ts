@@ -3,6 +3,7 @@ import cron from "node-cron";
 import express from "express";
 
 import {initializeCA} from "./services/CertificateAuthority.js";
+import {jsonExceptEmail} from "./services/EmailBody.js";
 import {routerAPI} from "./services/RouterAPI.js";
 import {runCleanup} from "./services/DomainCleanup.js";
 import {getCleanupCronSchedule} from "./configuration/config.js";
@@ -14,7 +15,7 @@ import {checkStoreConfig} from "./store/NslRouterStore.js";
 import 'dotenv/config';
 
 const expressApp = express();
-expressApp.use(express.json());
+expressApp.use(jsonExceptEmail());
 expressApp.use(cors());
 
 const port = 8192;
