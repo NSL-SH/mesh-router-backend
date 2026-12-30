@@ -11,7 +11,7 @@
 import { hasFlag, MISSING } from "../cli/format.js";
 import { getInactiveDomainDays, getUnusedNameDays } from "../configuration/config.js";
 import { getInactiveUserIds } from "../services/Routes.js";
-import { getUserDomain } from "../services/Domain.js";
+import { getUserDomain, zoneRemovalsDone } from "../services/Domain.js";
 import { listUnusedNames, releaseUnused, runCleanup } from "../services/DomainCleanup.js";
 import { closeRedisClient } from "../redis/redisClient.js";
 import { closeMongo } from "../store/mongo.js";
@@ -64,6 +64,7 @@ export async function main(argv: string[]): Promise<void> {
     console.log(`${unused.length} name(s) without a box, ${due} held ${unusedDays}+ days`);
     console.log("\ndry-run, pass --apply to release");
   } finally {
+    await zoneRemovalsDone();
     await closeRedisClient();
     await closeMongo();
   }

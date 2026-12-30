@@ -8,6 +8,7 @@
  * The admin page's Domains screen runs it as "Release now…" on an offline row.
  */
 import { hasFlag, positionals } from "../cli/format.js";
+import { zoneRemovalsDone } from "../services/Domain.js";
 import { checkReleaseNow, releaseNow } from "../services/DomainCleanup.js";
 import { closeRedisClient } from "../redis/redisClient.js";
 import { closeMongo } from "../store/mongo.js";
@@ -40,6 +41,7 @@ export async function main(argv: string[]): Promise<void> {
     }
     if (check.refused) process.exitCode = 1;
   } finally {
+    await zoneRemovalsDone();
     await closeRedisClient();
     await closeMongo();
   }

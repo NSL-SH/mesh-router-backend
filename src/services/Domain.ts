@@ -194,10 +194,23 @@ export async function updateUserDomain(
   }
 }
 
-/** Drop the zone of a label that is gone (fire and forget: never fails the caller). */
+const zoneRemovals = new Set<Promise<void>>();
+
+/** Drop the zone of a label that is gone (in the background: never fails or delays the caller). */
 function releaseZone(label: string | undefined): void {
   if (!label || !isUserZonesEnabled()) return;
-  dropUserZone(label).catch((e) => console.error(`[dns] ${label}: zone removal failed: ${e.message ?? e}`));
+  const removal: Promise<void> = dropUserZone(label)
+    .then(() => undefined, (e) => console.error(`[dns] ${label}: zone removal failed: ${e.message ?? e}`))
+    .finally(() => zoneRemovals.delete(removal));
+  zoneRemovals.add(removal);
+}
+
+/**
+ * Waits for the zone removals under way. A mesh-cli command that releases names calls it
+ * before it closes Redis and exits, which would leave their zones on the nameservers.
+ */
+export async function zoneRemovalsDone(): Promise<void> {
+  await Promise.all(zoneRemovals);
 }
 
 /**
