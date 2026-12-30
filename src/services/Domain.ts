@@ -1,7 +1,7 @@
 import {NSLRouterData} from "../DataBaseDTO/DataBaseNSLRouter.js";
 import { dropUserZone, isUserZonesEnabled, onDomainAssigned } from "./DnsZones.js";
 import { forgetDomain, readDomainCache, writeDomainCache } from "./DomainCache.js";
-import { DELETE_FIELD, findAll, findByDomainName, findById, removeDoc, setMerge, updateFields } from "../store/NslRouterStore.js";
+import { DELETE_FIELD, findAll, findByDomainName, findById, removeDoc, removeIfUnchanged, setMerge, updateFields } from "../store/NslRouterStore.js";
 
 //https://www.nic.ad.jp/timeline/en/20th/appendix1.html#:~:text=Format%20of%20a%20domain%20name,a%20maximum%20of%20253%20characters.
 
@@ -144,6 +144,7 @@ export async function updateUserDomain(
   // 2. domain update => domain must be owned by the user (check with uid)
   // note that 1 user = 0-1 domain (no multiple domain per user)
   let previous: string | undefined; // the name a renaming user had: its zone goes
+  let assigned = false; // a name this owner did not hold: its unused countdown starts now
   if (domainName) {
     const validation = validateDomainName(domainName);
     if (!validation.isValid) {
@@ -162,6 +163,7 @@ export async function updateUserDomain(
     if (!isOwned && isReservedDomain(domainName)) {
       throw new Error("Domain name is not available.");
     }
+    assigned = isAvailable;
     if (isAvailable) previous = (await getUserDomain(userId))?.domainName;
   }
 
@@ -175,7 +177,7 @@ export async function updateUserDomain(
     throw new Error("No valid data provided for update");
   }
 
-  await setMerge(userId, cleanedData);
+  await setMerge(userId, assigned ? { ...cleanedData, createdate: new Date().toISOString() } : cleanedData);
   if (previous && previous.toLowerCase() !== domainName.toLowerCase()) {
     // the new name is not delegated yet: dormant until the live check says otherwise
     await updateFields(userId, { "dns.live": DELETE_FIELD });
@@ -213,6 +215,18 @@ export async function deleteUserDomain(userId: string): Promise<void> {
   await removeDoc(userId);
   await forgetDomain(label);
   releaseZone(label);
+}
+
+/**
+ * deleteUserDomain() for a name believed unused: does nothing when its box registered, or
+ * the owner changed name, since `data` was read.
+ * @returns whether the record was deleted
+ */
+export async function deleteUnusedDomain(userId: string, data: NSLRouterData): Promise<boolean> {
+  if (!(await removeIfUnchanged(userId, data.domainName, data.lastRouteRegistration))) return false;
+  await forgetDomain(data.domainName);
+  releaseZone(data.domainName);
+  return true;
 }
 
 /**

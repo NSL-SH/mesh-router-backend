@@ -59,7 +59,7 @@ const COMMANDS: Command[] = [
   },
   {
     name: "cleanup",
-    description: "Release the names of owners inactive for INACTIVE_DOMAIN_DAYS. Dry-run unless --apply. [--json].",
+    description: "Release the names of owners inactive for INACTIVE_DOMAIN_DAYS, and names held UNUSED_NAME_DAYS without a box. Dry-run unless --apply. [--unused] [--json].",
     run: cleanup,
   },
   {

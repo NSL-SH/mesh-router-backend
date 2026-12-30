@@ -118,7 +118,6 @@ async function claim(body: unknown) {
     domainName: domain,
     publicKey: p.pubkey,
     claimedVia: "owner-api",
-    createdate: new Date().toISOString(),
   });
   logDomainAssigned(domain, userid);
   return { status: 201, body: { userid, domainName: domain, serverDomain: getServerDomain(), created: true } };

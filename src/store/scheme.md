@@ -29,7 +29,9 @@ uid itself. Releasing the name (owner, operator or inactivity cleanup) deletes t
   - `state`: `pending` | `active` - pending until the link mailed to `target` is clicked
   - `confirmHash` / `confirmExpires`: string (pending only) - sha256 of the confirmation token, expiry (48 h)
   - `updatedAt`: string (optional) - Last change
-- `createdate` / `lastupdate`: string (optional) - Claim and last key rotation through the owner API; audit only, never read
+- `createdate`: string (optional) - ISO time the current name was assigned; for a name assigned before 3.5.0, the first
+  cleanup that found no box for it. Counts the days a name is held without a box (`UNUSED_NAME_DAYS`)
+- `lastupdate`: string (optional) - Last key rotation through the owner API; audit only, never read
 
 Left over from 2.x and never read, removed by `mesh-cli purge`: `_mirroredAt`, `serverDomain`, `ownerUid` (always the id).
 

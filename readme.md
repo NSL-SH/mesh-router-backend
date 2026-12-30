@@ -168,6 +168,7 @@ pnpm install
 | `GATEWAY_CERT_VALIDITY_DAYS` | No | Gateway certificate validity in days (default: 30) |
 | `CERT_EXTRA_SANS` | No | Extra DNS SANs on every box certificate, comma-separated (e.g. `*.ip.inojob.com` for the ip.<zone> nameserver). Default: none |
 | `INACTIVE_DOMAIN_DAYS` | No | Days of inactivity before domain cleanup (default: 30) |
+| `UNUSED_NAME_DAYS` | No | Days a name is held while no box is tracked for it, before the cleanup releases it (default: 90) |
 | `DOMAIN_LOG_PATH` | No | Path for domain event audit log (default: `logs/domain-events.log`) |
 | `CLEANUP_CRON_SCHEDULE` | No | Cron schedule for cleanup job (default: `0 3 * * *` - 3 AM daily) |
 | `GUARD_QUORUM` | No | Distinct owners whose boxes must report an address within 24 h for a fleet ban (default: 3, minimum 2) |
@@ -283,6 +284,7 @@ The system tracks domain activity and automatically cleans up inactive domains:
 - **Activity Tracking**: When routes are registered (`POST /routes`), the user's activity is recorded in Redis (sorted set `domains:activity`) with a timestamp.
 - **Active Domains**: `GET /domains/active` returns domains with activity within `INACTIVE_DOMAIN_DAYS` (default: 30 days).
 - **Automatic Cleanup**: A cron job runs on `CLEANUP_CRON_SCHEDULE` (default: 3 AM daily) to release inactive domains.
+- **Unused names**: the same job releases a name held `UNUSED_NAME_DAYS` (default: 90) without a box: one whose box never registered, or whose activity entry was lost with Redis. The days count from the assignment (`createdate`) or the last registration, whichever is later; a name assigned before 3.5.0 has no date, so its countdown starts at the first run. `mesh-cli cleanup` lists them with their release date; `--unused` limits the command to them.
 - **Manual Cleanup**: `POST /admin/cleanup` triggers cleanup manually (requires `SERVICE_API_KEY` auth).
 - **Purge dead data**: `mesh-cli purge [--apply] [--json]` removes from MongoDB what the backend no longer uses: the fields 2.x left (`_mirroredAt`, `serverDomain`, `ownerUid` when it equals the id) and the records with neither a name nor a key (released before 3.4.0, which deletes the record on release). Dry-run unless `--apply`; run it once after upgrading.
 - **Release one name now**: `mesh-cli release <name> [--apply] [--json]` releases one *offline* name without waiting for the end of its `INACTIVE_DOMAIN_DAYS` countdown (same steps as the cleanup, plus its stale routes). Dry-run unless `--apply`; a name whose box registered routes in the last 11 minutes is refused. The admin page's Domains screen runs it as "Release now…".

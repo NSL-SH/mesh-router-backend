@@ -32,7 +32,7 @@ expressApp.listen(port, async () => {
         console.log('Running scheduled domain cleanup...');
         try {
             const result = await runCleanup();
-            console.log(`Scheduled cleanup complete: ${result.releasedCount} domains released`);
+            console.log(`Scheduled cleanup complete: ${result.releasedCount} domains released (${result.unused.length} never used), ${result.countdownStarted} countdown(s) started`);
         } catch (error) {
             console.error('Scheduled domain cleanup failed:', error);
         }

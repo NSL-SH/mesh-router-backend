@@ -75,6 +75,19 @@ export function getInactiveDomainDays(): number {
 }
 
 /**
+ * Default number of days a name is held without a box (DomainCleanup.ts releaseUnused).
+ */
+const DEFAULT_UNUSED_NAME_DAYS = 90;
+
+/**
+ * Days a name may be held while no box is tracked for it, before the cleanup releases it.
+ */
+export function getUnusedNameDays(): number {
+  const parsed = parseInt(process.env.UNUSED_NAME_DAYS || "", 10);
+  return !isNaN(parsed) && parsed > 0 ? parsed : DEFAULT_UNUSED_NAME_DAYS;
+}
+
+/**
  * Returns the path for domain events audit log.
  * @returns File path
  */

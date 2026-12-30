@@ -145,6 +145,17 @@ export async function updateFields(id: string, fields: Record<string, FieldWrite
   if (!matched) throw new Error(`No document to update: ${id}`);
 }
 
+/**
+ * Deletes a document only while it still holds `domainName` and its box has not registered
+ * since `lastRouteRegistration` was read (undefined = never). False when it changed meanwhile.
+ */
+export async function removeIfUnchanged(id: string, domainName: string, lastRouteRegistration: string | undefined): Promise<boolean> {
+  const r = await (await nslRouterCollection()).deleteOne({
+    _id: id, domainName, lastRouteRegistration: lastRouteRegistration ?? null, // null matches an absent field
+  });
+  return r.deletedCount === 1;
+}
+
 /** Deletes a document (no error when it does not exist). */
 export async function removeDoc(id: string): Promise<void> {
   await (await nslRouterCollection()).deleteOne({ _id: id });

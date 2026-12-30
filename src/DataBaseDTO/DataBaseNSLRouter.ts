@@ -67,7 +67,10 @@ export interface NSLRouterData {
     // absent: created by the dashboard / an operator
     claimedVia?: "owner-api";
 
-    // Audit only, never read: the claim, and the last key rotation (ISO, OwnerAPI.ts)
+    // ISO time the current name was assigned. On a name assigned before 3.5.0: the first cleanup
+    // that found no box for it. Counts the days a name is held without a box (DomainCleanup.ts)
     createdate?: string;
+
+    // Audit only, never read: last key rotation (ISO, OwnerAPI.ts)
     lastupdate?: string;
 }

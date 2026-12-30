@@ -66,6 +66,11 @@ Needs Redis and MongoDB, like `api.spec.ts`.
 `GET /user/email` answering the record's `email` (404 without one, 401 on a wrong signature), and
 the startup check: no `MONGO_URL` or a 2.x `STORE=firestore` stops the start. Needs Redis and MongoDB.
 
+### Unused names (`unused-names.spec.ts`)
+
+The cleanup of names held `UNUSED_NAME_DAYS` without a box: release, countdown start, lost activity
+entry, a box registering meanwhile, rename. Needs Redis and MongoDB.
+
 ### Store (`store.spec.ts`)
 
 `NslRouterStore.ts` reads and writes (merge / dotted-path / delete semantics, unique `domainName`)

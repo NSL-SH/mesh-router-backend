@@ -47,6 +47,16 @@ export function logDomainReleased(domainName: string, userId: string, inactiveDa
 }
 
 /**
+ * Logs the release of a name no box is tracked for (DomainCleanup.ts releaseUnused).
+ * @param domainName - The domain name that was released
+ * @param userId - The user ID that owned the domain
+ * @param unusedDays - Whole days since the name was assigned, or its box last seen
+ */
+export function logDomainReleasedUnused(domainName: string, userId: string, unusedDays: number): void {
+  appendLogEntry(`RELEASED ${domainName} from ${userId} (no box for ${unusedDays} days)`);
+}
+
+/**
  * Logs a release an operator ran ahead of the nightly cleanup (`mesh-cli release`).
  * @param domainName - The domain name that was released
  * @param userId - The user ID that owned the domain
