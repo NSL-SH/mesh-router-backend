@@ -1,7 +1,6 @@
 import express, { Request } from "express";
 import {verifySignature} from "../library/KeyLib.js";
 import {authenticate, authenticateService, AuthUserRequest} from "./ExpressAuthenticateMiddleWare.js";
-import {ownerUidOf} from "./DomainOwner.js";
 import {checkDomainAvailability, deleteUserDomain, getUserDomain, updateUserDomain, checkOnlineStatus, getDomain, getDomainCached, updateLastRouteRegistration, getAllUserDomains} from "./Domain.js";
 import {getServerDomain, getInactiveDomainDays, getDnsIpZone, getDnsGatewayIps, getTunnelProviders, getInboundMailConfig, getMailConfirmBase, getGatewayCertToken, getAcmeGatewayRateLimit} from "../configuration/config.js";
 import {registerRoutes, getRoutes, deleteRoutes, Route, getRoutesTTL, getActiveUserIds, getActivityTimestamp} from "./Routes.js";
@@ -89,11 +88,9 @@ full domain = domainName+"."+serverDomain
 model
 nsl-router/%uid%
 - domainName:string // eg foo
-- serverDomain:string // informational only - API returns SERVER_DOMAIN env var
 - publicKey:string
 
-Note: serverDomain is returned from SERVER_DOMAIN environment variable, not from database.
-The database field is kept for informational/audit purposes only.
+Note: serverDomain is the SERVER_DOMAIN environment variable, it is not stored.
 */
 
 // checkRoutes: the connectivity check on registered routes; tests pass one that accepts all.
@@ -250,7 +247,8 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
    * Requires authentication.
    */
   router.post('/domain', authenticate, async (req: AuthUserRequest, res) => {
-    const { domainName, serverDomain, publicKey } = req.body ?? {};
+    // a serverDomain in the body (older clients) is ignored: it is this backend's SERVER_DOMAIN
+    const { domainName, publicKey } = req.body ?? {};
 
     try {
       if (!domainName && !publicKey) {
@@ -259,7 +257,6 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
 
       await updateUserDomain(req.user.uid, {
         domainName,
-        serverDomain,
         publicKey
       });
 
@@ -1402,7 +1399,7 @@ export function routerAPI(expressApp: express.Application, checkRoutes = validat
       if (!await takeReportSlot(box.userid)) {
         return res.status(429).json({ error: "Too many reports this hour." });
       }
-      const result = await recordReport(box.userid, ownerUidOf(box.userid, box.userData), alerts);
+      const result = await recordReport(box.userid, box.userid, alerts);
       return res.status(200).json(result);
     } catch (error) {
       console.error("Error in POST /guard/v1/reports/:userid/:sig", error);

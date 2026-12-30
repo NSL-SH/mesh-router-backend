@@ -175,9 +175,6 @@ export async function updateUserDomain(
     throw new Error("No valid data provided for update");
   }
 
-  // ownerUid (DomainOwner.ts) was set by Firebase sign-in up to 2.x; nothing sets it any
-  // more, and never the request body
-  delete (cleanedData as Partial<NSLRouterData>).ownerUid;
   await setMerge(userId, cleanedData);
   if (previous && previous.toLowerCase() !== domainName.toLowerCase()) {
     // the new name is not delegated yet: dormant until the live check says otherwise
@@ -202,7 +199,9 @@ function releaseZone(label: string | undefined): void {
 }
 
 /**
- * Deletes domain information for a user.
+ * Deletes an owner's record: the name is free, and nothing of the owner stays (email, mail
+ * forward). Used by DELETE /domain, the owner's release, and the inactive-domain cleanup.
+ * A released record kept without its key could not authenticate anything anyway.
  * @param userId - The user ID
  */
 export async function deleteUserDomain(userId: string): Promise<void> {
@@ -231,27 +230,6 @@ export async function updateLastRouteRegistration(userId: string): Promise<strin
   await updateFields(userId, { lastRouteRegistration });
 
   return lastRouteRegistration;
-}
-
-/**
- * Clears domain assignment fields (domainName, publicKey) for a user.
- * Used during domain cleanup to release inactive domains.
- * Keeps the user document but removes domain assignment.
- * @param userId - The user ID
- */
-export async function clearDomainAssignment(userId: string): Promise<void> {
-  if (!userId) {
-    throw new Error("User ID is required.");
-  }
-
-  const label = (await getUserDomain(userId))?.domainName;
-  await updateFields(userId, {
-    domainName: DELETE_FIELD,
-    publicKey: DELETE_FIELD,
-    "dns.live": DELETE_FIELD,
-  });
-  await forgetDomain(label);
-  releaseZone(label);
 }
 
 /**

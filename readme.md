@@ -284,6 +284,7 @@ The system tracks domain activity and automatically cleans up inactive domains:
 - **Active Domains**: `GET /domains/active` returns domains with activity within `INACTIVE_DOMAIN_DAYS` (default: 30 days).
 - **Automatic Cleanup**: A cron job runs on `CLEANUP_CRON_SCHEDULE` (default: 3 AM daily) to release inactive domains.
 - **Manual Cleanup**: `POST /admin/cleanup` triggers cleanup manually (requires `SERVICE_API_KEY` auth).
+- **Purge dead data**: `mesh-cli purge [--apply] [--json]` removes from MongoDB what the backend no longer uses: the fields 2.x left (`_mirroredAt`, `serverDomain`, `ownerUid` when it equals the id) and the records with neither a name nor a key (released before 3.4.0, which deletes the record on release). Dry-run unless `--apply`; run it once after upgrading.
 - **Release one name now**: `mesh-cli release <name> [--apply] [--json]` releases one *offline* name without waiting for the end of its `INACTIVE_DOMAIN_DAYS` countdown (same steps as the cleanup, plus its stale routes). Dry-run unless `--apply`; a name whose box registered routes in the last 11 minutes is refused. The admin page's Domains screen runs it as "Release now…".
 - **Audit Log**: Domain assignments and releases are logged to `DOMAIN_LOG_PATH`.
 
@@ -299,7 +300,7 @@ The system tracks domain activity and automatically cleans up inactive domains:
 
 The `serverDomain` returned by all API endpoints comes from the `SERVER_DOMAIN` environment variable, not from the database. This allows the same backend to serve different domains (e.g., `nsl.sh` for production, `domain.com` for staging) without database changes.
 
-The `serverDomain` field stored in the record is informational/audit only - it records what the client originally sent but is not used in API responses.
+It is not stored in the record; a `serverDomain` sent to `POST /domain` by an older client is ignored.
 
 ## References
 

@@ -10,14 +10,11 @@ Auth `users` / `permissions` collections, which this backend no longer reads.
 Domain registration data. The type is `NSLRouterData` (`src/DataBaseDTO/DataBaseNSLRouter.ts`), which wins over this list.
 The document id is an opaque owner id (`<uid>@yundera.com` for Yundera, one per box with multi-PCS; a random
 `k…` id for a key-claimed name, found from its key by `publicKey`; a 2.x Firebase uid for older records), never a
-uid itself — read the owner through `ownerUidOf()` (`services/DomainOwner.ts`).
+uid itself. Releasing the name (owner, operator or inactivity cleanup) deletes the document.
 - `domainName`: string - User's chosen subdomain
-- `serverDomain`: string - Server domain suffix (e.g., nsl.sh) - informational only
 - `publicKey`: string - Ed25519 public key for signature verification
-- `ownerUid`: string (optional) - uid of the person who owns the document (a 2.x dashboard account; nothing writes it since 3.0.0)
 - `email`: string (optional) - Owner's email, served by `GET /user/email`; copied from the 2.x Firebase
   accounts. Absent for key owners and operator ids
-- `targetPort`: number (optional) - Port where Caddy listens (default: 443)
 - `lastRouteRegistration`: string (optional) - ISO timestamp of the last `POST /routes`; also the online indicator
   (replaces the deprecated `lastSeenOnline`)
 - `claimedVia`: `owner-api` (optional) - Claimed with an owner key (OwnerAPI.ts); absent = dashboard / operator
@@ -32,14 +29,12 @@ uid itself — read the owner through `ownerUidOf()` (`services/DomainOwner.ts`)
   - `state`: `pending` | `active` - pending until the link mailed to `target` is clicked
   - `confirmHash` / `confirmExpires`: string (pending only) - sha256 of the confirmation token, expiry (48 h)
   - `updatedAt`: string (optional) - Last change
-- `id`: string (optional) - Meta
-- `createdate`: string - Creation timestamp
-- `createdby`: string - Creator user ID
-- `lastupdate`: string - Last update timestamp
-- `updatedby`: string - Last updater user ID
-- `_mirroredAt`: Date (optional) - Left by the 2.x Firestore → MongoDB mirror; never read
+- `createdate` / `lastupdate`: string (optional) - Claim and last key rotation through the owner API; audit only, never read
 
-Indexes: `domainName` unique over the documents that hold one, `dns.live`, `mail.confirmHash` (sparse).
+Left over from 2.x and never read, removed by `mesh-cli purge`: `_mirroredAt`, `serverDomain`, `ownerUid` (always the id).
+
+Indexes: `domainName` unique over the documents that hold one (partial: a query must repeat `$type: "string"` to use it), `dns.live`,
+`mail.confirmHash` (sparse), `publicKey` (sparse).
 Dates written by the 2.x dashboard (Firestore Timestamps) are stored as Dates.
 
 ## Redis Keys

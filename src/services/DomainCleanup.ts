@@ -1,6 +1,6 @@
 import { getInactiveDomainDays } from "../configuration/config.js";
 import { getInactiveUserIds, removeFromActivityTracking, getActivityTimestamp, deleteRoutes } from "./Routes.js";
-import { getDomain, getUserDomain, clearDomainAssignment } from "./Domain.js";
+import { deleteUserDomain, getDomain, getUserDomain } from "./Domain.js";
 import { logDomainReleased, logDomainReleasedNow } from "./DomainLogger.js";
 import { activityStatus } from "./DomainActivity.js";
 
@@ -18,7 +18,7 @@ export interface CleanupResult {
  * 2. For each userId:
  *    a. Fetch domain from the store
  *    b. Log RELEASED event
- *    c. Clear domain fields (domainName, publicKey)
+ *    c. Delete the owner's record (Domain.ts deleteUserDomain)
  *    d. Remove from Redis activity set
  * 3. Return summary
  */
@@ -55,8 +55,7 @@ export async function runCleanup(): Promise<CleanupResult> {
       // Log the release event
       logDomainReleased(domainName, userId, actualInactiveDays);
 
-      // Clear domain assignment in the store (keeps user doc)
-      await clearDomainAssignment(userId);
+      await deleteUserDomain(userId);
 
       // Remove from Redis activity tracking
       await removeFromActivityTracking(userId);
@@ -120,14 +119,14 @@ export async function checkReleaseNow(domainName: string, now = Date.now()): Pro
 
 /**
  * Releases one offline name now instead of when its INACTIVE_DOMAIN_DAYS countdown ends: the
- * nightly cleanup's steps (log, clear the assignment, drop activity tracking) plus its stale
+ * nightly cleanup's steps (log, delete the record, drop activity tracking) plus its stale
  * routes. Throws when checkReleaseNow() refuses.
  */
 export async function releaseNow(domainName: string): Promise<ReleaseNowCheck> {
   const check = await checkReleaseNow(domainName);
   if (check.refused || !check.userId) throw new Error(`${domainName} not released: ${check.refused}`);
   logDomainReleasedNow(domainName, check.userId, check.inactiveDays ?? 0);
-  await clearDomainAssignment(check.userId);
+  await deleteUserDomain(check.userId);
   await removeFromActivityTracking(check.userId);
   await deleteRoutes(check.userId);
   return check;

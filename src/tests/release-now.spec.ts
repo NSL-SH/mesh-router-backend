@@ -52,9 +52,7 @@ describe("Release now", () => {
     const id = await owner(2 * DAY);
     const check = await releaseNow(id);
     expect(check.userId).to.equal(id);
-    const data = await getTestUserData(id);
-    expect(data?.domainName).to.equal(undefined);
-    expect(data?.publicKey).to.equal(undefined);
+    expect(await getTestUserData(id)).to.equal(null); // nothing of the owner stays
     expect(await getActivityTimestamp(id)).to.equal(null);
     expect((await checkReleaseNow(id)).refused).to.equal("no owner holds this name");
   });

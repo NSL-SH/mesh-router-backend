@@ -8,7 +8,7 @@ import { forgetDomain } from "../services/DomainCache.js";
 // Test user prefix to identify test data (alphanumeric only for domain validation)
 export const TEST_USER_PREFIX = "testuser";
 // Test server domain - must match SERVER_DOMAIN env var set in test-app.ts
-// The API returns SERVER_DOMAIN from env, not from database (DB value is informational only)
+// The API returns SERVER_DOMAIN from env, not from database (it is not stored)
 export const TEST_SERVER_DOMAIN = "test.example.com";
 
 /**
@@ -29,7 +29,6 @@ export async function createTestUser(userId: string): Promise<{ publicKey: strin
 
   const userData: NSLRouterData = {
     domainName: userId, // userId is now alphanumeric and valid as domain
-    serverDomain: TEST_SERVER_DOMAIN,
     publicKey: keyPair.pub,
   };
 

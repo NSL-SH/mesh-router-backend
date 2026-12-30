@@ -9,7 +9,7 @@ import {
 import { findByPublicKey } from "../store/NslRouterStore.js";
 import { getServerDomain } from "../configuration/config.js";
 import { getRedisClient } from "../redis/redisClient.js";
-import { checkDomainAvailability, clearDomainAssignment, getUserDomain, updateUserDomain } from "./Domain.js";
+import { checkDomainAvailability, deleteUserDomain, getUserDomain, updateUserDomain } from "./Domain.js";
 import { deleteRoutes } from "./Routes.js";
 import { logDomainAssigned } from "./DomainLogger.js";
 
@@ -116,7 +116,6 @@ async function claim(body: unknown) {
   const userid = newOwnerId();
   await updateUserDomain(userid, {
     domainName: domain,
-    serverDomain: getServerDomain(),
     publicKey: p.pubkey,
     claimedVia: "owner-api",
     createdate: new Date().toISOString(),
@@ -149,7 +148,7 @@ async function release(body: unknown) {
   await useNonce(p.nonce);
 
   await deleteRoutes(p.userid as string);
-  await clearDomainAssignment(p.userid as string);
+  await deleteUserDomain(p.userid as string);
   console.log("[owner] domain released", { userid: p.userid, domainName: doc.domainName });
   return { status: 200, body: { userid: p.userid, released: doc.domainName ?? null } };
 }

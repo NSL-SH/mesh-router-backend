@@ -47,6 +47,11 @@ describe("store: reads", function () {
     expect(await findByDomainName("carol")).to.equal(null);
   });
 
+  it("findByDomainName uses the unique index, not a collection scan", async () => {
+    const plan = await (await nslRouterCollection()).find({ domainName: { $eq: "bob", $type: "string" } }).explain("queryPlanner");
+    expect(JSON.stringify(plan.queryPlanner.winningPlan)).to.include("domainName_unique").and.not.include("COLLSCAN");
+  });
+
   it("findAll", async () => {
     expect((await findAll()).map((d) => d.id)).to.include.members(["u-alice", "u-bob", "u-none"]);
   });

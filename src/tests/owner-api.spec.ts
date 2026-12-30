@@ -171,7 +171,7 @@ describe("Owner API", () => {
       const res = await request(app).post("/owner/v1/release").send(body);
       expect(res.status).to.equal(200);
       expect(res.body.released).to.equal(domain);
-      expect((await getTestUserData(userid))?.domainName).to.equal(undefined);
+      expect(await getTestUserData(userid)).to.equal(null);
       expect((await request(app).get(`/available/${domain}`)).body.available).to.equal(true);
     });
 

@@ -628,7 +628,7 @@ describe("Routes v2 API", () => {
       await request(app).get(`/resolve/v2/${label}`).expect(404);
 
       // written straight to the store, past the backend's cache
-      await setMerge(label, { domainName: label, serverDomain: TEST_SERVER_DOMAIN });
+      await setMerge(label, { domainName: label });
       try {
         await request(app).get(`/resolve/v2/${label}`).expect(404);
         await forgetDomain(label);

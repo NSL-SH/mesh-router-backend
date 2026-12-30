@@ -18,6 +18,7 @@ import { main as guard } from "../scripts/guard.js";
 import { main as cleanup } from "../scripts/cleanup.js";
 import { main as domains } from "../scripts/domains.js";
 import { main as release } from "../scripts/release.js";
+import { main as purge } from "../scripts/purge.js";
 
 type Command = {
   name: string;
@@ -65,6 +66,11 @@ const COMMANDS: Command[] = [
     name: "release",
     description: "Release one offline name now, ahead of the nightly cleanup: <name>. Dry-run unless --apply. [--json].",
     run: release,
+  },
+  {
+    name: "purge",
+    description: "Remove dead data from MongoDB: 2.x leftover fields, records with neither name nor key. Dry-run unless --apply. [--json].",
+    run: purge,
   },
 ];
 

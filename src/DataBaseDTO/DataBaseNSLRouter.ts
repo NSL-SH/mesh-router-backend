@@ -37,24 +37,21 @@ export interface NSLRouterMail {
     updatedAt?: string;
 }
 
+/**
+ * One record per owner, `_id` = the owner id: whatever the caller authenticated as, opaque.
+ * A key owner's is random (OwnerAPI.ts newOwnerId), an operator's is what it sends with the
+ * service key (`<uid>@yundera.com` for Yundera, one per box with multi-PCS), a 2.x dashboard
+ * account's is its Firebase uid. Releasing the name deletes the record.
+ */
 export interface NSLRouterData {
-    serverDomain: string;
     domainName: string;
     publicKey: string;
-
-    // uid of the person who owns this document (a 2.x dashboard account; nothing writes it since 3.0.0). The document id is an opaque
-    // owner id (`<uid>@yundera.com` for Yundera, one per box with multi-PCS), never a
-    // uid itself — read it through ownerUidOf() (services/DomainOwner.ts).
-    ownerUid?: string;
 
     // The owner's email, served to the box by GET /user/email (APP_EMAIL). Copied from
     // the owner's 2.x Firebase account by `mesh-cli backfill-email` (removed in 3.0.0).
     // Absent for key owners (their box asks the email at install) and
     // for an operator's ids (the operator gives its boxes their email).
     email?: string;
-
-    // Target port where Caddy listens for incoming traffic (default: 443)
-    targetPort?: number;
 
     // Last route registration timestamp (ISO format) - updated on POST /routes
     // Also used as online status indicator (replaces deprecated lastSeenOnline)
@@ -70,10 +67,7 @@ export interface NSLRouterData {
     // absent: created by the dashboard / an operator
     claimedVia?: "owner-api";
 
-    //meta
-    id?: string;
+    // Audit only, never read: the claim, and the last key rotation (ISO, OwnerAPI.ts)
     createdate?: string;
-    createdby?: string;
     lastupdate?: string;
-    updatedby?: string;
 }

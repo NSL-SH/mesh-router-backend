@@ -51,7 +51,9 @@ export async function findById(id: string): Promise<NSLRouterData | null> {
 
 /** The (first) document holding a domain name. */
 export async function findByDomainName(domainName: string): Promise<StoredDoc | null> {
-  const doc = await (await nslRouterCollection()).findOne({ domainName });
+  // $type: the unique index is partial (documents that hold a name), and MongoDB only uses a
+  // partial index when the query repeats its condition; without it this scans the collection
+  const doc = await (await nslRouterCollection()).findOne({ domainName: { $eq: domainName, $type: "string" } });
   return doc ? { id: doc._id, data: fromMongo(doc) } : null;
 }
 
